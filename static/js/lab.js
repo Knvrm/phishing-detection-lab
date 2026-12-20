@@ -7,6 +7,7 @@ function selectedConfig(){
   return {
     urlMl: $('urlMl').checked, textMl: $('textMl').checked,
     urlHeur: $('urlHeur').checked, textHeur: $('textHeur').checked,
+    trustPolicy: $('trustPolicy').value,
     mode: document.querySelector('input[name="mode"]:checked')?.value || 'independent'
   };
 }
@@ -21,13 +22,13 @@ function safeText(value){ return String(value ?? '').replace(/[&<>"']/g, ch => (
 
 // Самостоятельная оценка URL-эвристик: не зависит от вероятности URL ML.
 // Веса предварительные и предназначены для настройки на валидационной выборке.
-function evaluateUrlHeuristics(rawUrl){
+function evaluateUrlHeuristics(rawUrl, useTrust = true){
   const parsed = safeUrl(rawUrl);
   const host = parsed.hostname.toLowerCase();
   let score = 0.05;
   const rules = [];
   const add = (name, weight) => { score += weight; rules.push(name + ':' + (weight > 0 ? '+' : '') + weight); };
-  if (checkTrustedUrl(rawUrl).trusted) add('trusted_domain', -0.20);
+  if (useTrust && checkTrustedUrl(rawUrl).trusted) add('trusted_domain', -0.20);
   if (isEducationOrGovernmentDomain(host)) add('edu_gov_domain', -0.08);
   if (hasTrustedBrandAbuse(host)) add('trusted_brand_abuse', 0.40);
   if (isHighlyRandomDomain(host)) add('high_random_domain', 0.28);
@@ -67,15 +68,15 @@ async function runComponents(item, cfg){
   const runUrl = async () => {
     if (!url) return;
     const trust = checkTrustedUrl(url);
-    out.urlWhitelist = trust.trusted;
+    out.urlWhitelist = cfg.trustPolicy === 'bypass' && trust.trusted;
     out.urlWhitelistDomain = trust.hostname;
-    if (trust.trusted) {
+    if (out.urlWhitelist) {
       out.rules.push('URL:trusted_domain:URL_analysis_skipped');
       return; // На доверенном домене пропускаем и URL ML, и URL-эвристики.
     }
-    if (cfg.urlMl) out.urlMl = await predictUrlScore(url);
+    if (cfg.urlMl) out.urlMl = await predictUrlScore(url, {bypassTrusted:false});
     if (cfg.urlHeur){
-      const h = evaluateUrlHeuristics(url);
+      const h = evaluateUrlHeuristics(url, cfg.trustPolicy === 'signal');
       out.urlHeur = h.score;
       out.rules.push(...h.rules.map(x=>'URL:'+x));
     }
@@ -91,8 +92,8 @@ async function runComponents(item, cfg){
   };
   if (cfg.mode === 'cascade'){
     await runUrl();
-    const urlSignal = out.urlWhitelist ? 0 : (out.urlMl ?? out.urlHeur);
-    const shouldRunText = !url || out.urlWhitelist || urlSignal == null || (urlSignal > 0.35 && urlSignal < 0.8);
+    const urlSignal = out.urlWhitelist ? 0 : (Math.max(...[out.urlMl,out.urlHeur].filter(v=>v!=null)));
+    const shouldRunText = !url || out.urlWhitelist || !Number.isFinite(urlSignal) || (urlSignal > 0.35 && urlSignal < 0.8);
     if (shouldRunText){ out.stage = 'url+text'; await runText(); }
     else out.stage = 'url-only';
   } else {
@@ -167,7 +168,7 @@ function parseCsvRows(text, delimiter){
 }
 function normalizeLabel(value){
   const s=String(value??'').trim().toLowerCase();
-  if(['phishing','phish','spam','bad','malicious','1','true'].includes(s))return 'phishing';
+  if(['phishing','phish','bad','malicious','1','true'].includes(s))return 'phishing';
   if(['legitimate','legit','ham','safe','benign','good','0','false'].includes(s))return 'legitimate';
   throw new Error(`Неизвестная метка "${value}". Используйте phishing (фишинг), legitimate (легитимное сообщение) или 1/0.`);
 }
@@ -201,7 +202,7 @@ function parseCsv(text){
   for(const d of candidates){
     const parsed=parseCsvRows(firstLine,d);
     const hs=(parsed[0]||[]).map(x=>x.replace(/^\uFEFF/,'').trim().toLowerCase());
-    if(hs.some(x=>['url','link','url_address'].includes(x))&&hs.some(x=>['label','target','class','true_label'].includes(x))){delimiter=d;headerCells=hs;break;}
+    if(hs.some(x=>['url','link','url_address','text','message','message_text','content'].includes(x))&&hs.some(x=>['label','target','class','true_label'].includes(x))){delimiter=d;headerCells=hs;break;}
   }
   if(headerCells){
     const rows=parseCsvRows(source,delimiter);
@@ -214,7 +215,7 @@ function parseCsv(text){
     return rows.map((r,i)=>({
       id:ii>=0?(r[ii]||String(i+1)):String(i+1),
       text:ti>=0?(r[ti]||''):'',
-      url:r[ui]||'',
+      url:ui>=0?(r[ui]||''):'',
       label:normalizeLabel(r[li])
     })).filter(x=>x.url||x.text);
   }
@@ -274,11 +275,11 @@ $('runBatch').addEventListener('click',async()=>{
         const p=score>=0.5?'phishing':'legitimate', st=componentStats[key];
         if(p==='phishing'&&data[i].label==='phishing')st[0]++; else if(p==='legitimate'&&data[i].label==='legitimate')st[1]++; else if(p==='phishing')st[2]++; else st[3]++;
       }
-      const item={...data[i],...r,predicted:pred,correct:pred===data[i].label};labResults.push(item);
+      const item={...data[i],...r,config:JSON.stringify(cfg),predicted:pred,correct:pred===data[i].label};labResults.push(item);
       const tr=document.createElement('tr');
       const cell=(v)=>{const td=document.createElement('td');td.textContent=v??'—';return td;};
       tr.append(cell(data[i].id),cell(data[i].text),cell(data[i].url),cell(labelName(data[i].label)),cell(r.urlWhitelist?'Да: '+r.urlWhitelistDomain:'Нет'),cell(r.urlMl==null?'—':pct(r.urlMl)),cell(r.textMl==null?'—':pct(r.textMl)),cell(r.urlHeur==null?'—':pct(r.urlHeur)),cell(r.textHeur==null?'—':pct(r.textHeur)),cell(labelName(pred)),cell(r.timeMs.toFixed(2)));
-      $('resultsBody').appendChild(tr);
+      if(i<200) $('resultsBody').appendChild(tr);
       $('batchStatus').textContent=`Обработано ${i+1} из ${data.length}…`;
       if(i%5===0)await new Promise(resolve=>setTimeout(resolve,0));
     }
@@ -301,9 +302,9 @@ $('runBatch').addEventListener('click',async()=>{
 
 $('downloadCsv').addEventListener('click',()=>{
   if(!labResults.length)return;
-  const headers=['id','text','url','true_label','url_whitelisted','whitelist_domain','url_ml_score','text_ml_score','url_heuristic_score','text_heuristic_score','final_label','predicted_label','correct','rules','stage','time_ms'];
+  const headers=['id','text','url','true_label','url_whitelisted','whitelist_domain','url_ml_score','text_ml_score','url_heuristic_score','text_heuristic_score','final_label','predicted_label','correct','rules','stage','time_ms','config'];
   const esc=v=>{const s=String(v??'');return /[",;\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
-  const rows=labResults.map(r=>[r.id,r.text,r.url,r.label,r.urlWhitelist,r.urlWhitelistDomain,r.urlMl,r.textMl,r.urlHeur,r.textHeur,r.final,r.predicted,r.predicted==='separate'?'see_component_metrics':r.correct,r.rules.join('|'),r.stage,r.timeMs.toFixed(3)].map(esc).join(';'));
+  const rows=labResults.map(r=>[r.id,r.text,r.url,r.label,r.urlWhitelist,r.urlWhitelistDomain,r.urlMl,r.textMl,r.urlHeur,r.textHeur,r.final,r.predicted,r.predicted==='separate'?'see_component_metrics':r.correct,r.rules.join('|'),r.stage,r.timeMs.toFixed(3),r.config].map(esc).join(';'));
   const blob=new Blob(['\uFEFF'+headers.join(';')+'\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download='phishing_lab_results.csv';a.click();URL.revokeObjectURL(u);
 });
