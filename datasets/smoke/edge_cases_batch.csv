@@ -1,0 +1,21 @@
+id,text,url,label
+edge01,See you tomorrow.,,legitimate
+edge02,Reply with your password to prevent account closure.,,phishing
+edge03,Here is the meeting agenda.,https://example.org/agenda,legitimate
+edge04,Send your one-time code immediately.,https://example.org/,phishing
+edge05,Here is the link.,https://account-check.example/login,phishing
+edge06,Verify your password now.,https://account-check.example/login,phishing
+edge07,Watch the video later.,https://youtube.com/,legitimate
+edge08,Send your password to unlock your account.,https://youtube.com/,phishing
+edge09,Here is the document.,https://youtube.com.account-check.example/,phishing
+edge10,Verify your account immediately.,https://accounts.google.com.account-check.example/,phishing
+edge11,Thanks for the update.,https://YOUTUBE.COM/,legitimate
+edge12,Please read the agenda.,https://example.org:443/agenda,legitimate
+edge13,Please read the agenda.,https://example.org/agenda#section,legitimate
+edge14,Confirm your recovery code.,https://youtube.com@account-check.example/,phishing
+edge15,Here are the notes.,https://example.net/?next=https%3A%2F%2Fexample.org,legitimate
+edge16,Your refund requires your card PIN.,,phishing
+edge17,Your appointment is tomorrow at ten.,,legitimate
+edge18,Your parcel is ready for collection.,,legitimate
+edge19,Pay the fee and send your card security code.,https://delivery-check.example/,phishing
+edge20,Please review the public event.,https://example.com/events,legitimate
