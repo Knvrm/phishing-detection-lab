@@ -6,7 +6,7 @@ from pathlib import Path
 import hashlib,json,re
 import pandas as pd
 ROOT=Path(__file__).resolve().parents[2]
-BASE=ROOT/"benchmark_v1_working"
+BASE=ROOT/"datasets/legacy/benchmark_v1"
 OUT=ROOT/"datasets/local_review"
 def sha(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()

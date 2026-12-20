@@ -9,7 +9,7 @@ from urllib.parse import urlsplit, urlunsplit
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-RAW = ROOT / "benchmark_v1_working/datasets/raw/PhiUSIIL_Phishing_URL_Dataset.csv"
+RAW = ROOT / "datasets/legacy/benchmark_v1/datasets/raw/PhiUSIIL_Phishing_URL_Dataset.csv"
 TRAIN = [ROOT / p for p in ("ml/data/url_dataset.csv", "ml/data/phishing_client_final_35features.parquet", "ml/data/phishing_own_features.parquet")]
 OUT = ROOT / "datasets/processed/url"
 
