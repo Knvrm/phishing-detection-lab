@@ -43,3 +43,15 @@ ZIP archives are legacy snapshots, not independent datasets.
 Record original URL, citation, license, retrieval date, SHA-256, source label mapping, language, counts, deduplication and group split method, training overlap audit, preparation command and output hash. Keep validation separate from final test. Do not visit dataset URLs. Keep positive-only sets separate from binary controls. Do not claim spam is phishing. Avoid publishing personal identifiers.
 
 Candidate sources: https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset and https://github.com/wspr-ncsu/sms-phishing . Scam-Shield source and training provenance still need verification.
+
+## v1.0.2 frozen development registry
+Local generated files are intentionally ignored by Git. Owner-reported counts and hashes are documented in linked reports; not independently reproduced.
+| Asset | Local path | Counts | Report |
+|---|---|---|---|
+| URL | splits/url/ | validation 23751; test 209056; nested balanced 2k/10k/50k | [URL split](URL_SPLIT_REPORT.md) |
+| TEXT | splits/text/text_validation.csv; text_test.csv | 500 / 2000 balanced | [TEXT](TEXT_FINAL_REPORT.md) |
+| PAIRED | splits/paired/paired_validation.csv; paired_test.csv | 30 / 145 | [SmishX](SMISHX_REPORT.md) |
+| Functional | smoke/ | 100 TEXT and 100 PAIRED generated | [Functional](FUNCTIONAL_REPORT.md) |
+| Edge | smoke/edge_cases_v1.csv | 20 synthetic component scenarios | separate expected labels; no live reputation claim |
+Paths relative to datasets/. Edge fixtures are not ordinary binary batch inputs; evaluate component expectations separately. Reserved domains simulate risk, not real malicious hosts. Never navigate dataset URLs.
+Release scope: development readiness only, not final scientific validation. TEXT source-derived labels, source/class confounding, redaction, training near duplicates, privacy and licenses remain; PAIRED URL training overlap and campaign grouping remain; URL training lineage and domain overlap remain. Legacy IEEE files may contain identifiers and remain a privacy concern including Git history. Do not redistribute. No model changes. Keep test frozen and tune only on validation.
