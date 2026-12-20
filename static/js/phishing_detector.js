@@ -406,11 +406,11 @@ output.textContent += "TOTAL OK: " + okCount + "\n";
 output.textContent += "TOTAL MISMATCH: " + badCount + "\n";
 }
 
-async function predictUrlScore(rawUrl) {
-await ensureTrustedDomainsLoaded();
+async function predictUrlScore(rawUrl, { bypassTrusted = true } = {}) {
+if (bypassTrusted) await ensureTrustedDomainsLoaded();
 // Ранний выход: доверенный URL не требует извлечения признаков и запуска ONNX.
 const trustCheck = checkTrustedUrl(rawUrl);
-if (trustCheck.trusted) return 0;
+if (bypassTrusted && trustCheck.trusted) return 0;
 
 const features = extractFeatures(rawUrl);
 
