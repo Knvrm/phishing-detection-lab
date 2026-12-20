@@ -335,16 +335,18 @@ $('copyManualConfig').addEventListener('click',()=>{
 });
 
 $('stopBatch').addEventListener('click',()=>{stopRequested=true;$('stopBatch').disabled=true;});
-$('experimentPreset').addEventListener('change',()=>{
- const p=$('experimentPreset').value;if(p==='custom')return;
- for(const k of ['urlMl','urlHeur','textMl','textHeur']) $('batch_'+k).checked=p===k||p==='combined'||p==='cascade';
- $('batch_trustPolicy').value='off';
- document.querySelector('input[name="batch_mode"][value="'+(p==='cascade'?'cascade':p==='combined'?'combined':'independent')+'"]').checked=true;
-});
-for(const el of document.querySelectorAll('[id^="batch_"],input[name="batch_mode"]'))el.addEventListener('change',()=>{$('experimentPreset').value='custom';});
-$('copyManualConfig').addEventListener('click',()=>{$('experimentPreset').value='custom';});
+
 $('downloadConfig').addEventListener('click',()=>{
  if(!experimentManifest)return;
  const u=URL.createObjectURL(new Blob([JSON.stringify(experimentManifest,null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=u;a.download='experiment_manifest.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 });
+
+function renderBatchConfigSummary(){
+ const cfg=selectedConfig(true);
+ const methods=['urlMl','textMl','urlHeur','textHeur'].filter(k=>cfg[k]).map(componentName);
+ $('batchConfigSummary').textContent=methods.length?methods.join(' + ')+' · '+modeName(cfg.mode)+' · '+(cfg.mode==='independent'?'Отдельные метрики компонентов':'Итоговые метрики и метрики компонентов'):'Выберите хотя бы один компонент.';
+}
+for(const el of document.querySelectorAll('[id^="batch_"],input[name="batch_mode"]'))el.addEventListener('change',renderBatchConfigSummary);
+$('copyManualConfig').addEventListener('click',renderBatchConfigSummary);
+renderBatchConfigSummary();
