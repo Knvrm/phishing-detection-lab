@@ -25,13 +25,13 @@
       <div class="field"><label for="urlInputLab">URL из сообщения</label><input id="urlInputLab" type="text" placeholder="https://example.com/login"></div>
       <div class="field"><span class="field-label">Компоненты обнаружения</span>
         <div class="components">
-          <label class="toggle"><input type="checkbox" id="urlMl" checked><span><b>ML-анализ URL</b><small>Сначала белый список, затем градиентный бустинг / ONNX</small></span></label>
+          <label class="toggle"><input type="checkbox" id="urlMl" checked><span><b>ML-анализ URL</b><small>Градиентный бустинг / ONNX</small></span></label>
           <label class="toggle"><input type="checkbox" id="textMl" checked><span><b>ML-анализ текста</b><small>TF-IDF + логистическая регрессия</small></span></label>
           <label class="toggle"><input type="checkbox" id="urlHeur" checked><span><b>Эвристики URL</b><small>Правила анализа адреса и домена</small></span></label>
           <label class="toggle"><input type="checkbox" id="textHeur" checked><span><b>Эвристики текста</b><small>Признаки социальной инженерии</small></span></label>
         </div>
       </div>
-      <div class="field"><span class="field-label">Режим выполнения</span><div class="modes">
+      <div class="field"><label for="trustPolicy">Политика доверенных доменов</label><select id="trustPolicy"><option value="off">Без исключения и скидки риска</option><option value="signal">Доверие как эвристический сигнал</option><option value="bypass">Пропуск URL-анализа (старый режим)</option></select></div><div class="field"><span class="field-label">Режим выполнения</span><div class="modes">
         <label class="mode"><input type="radio" name="mode" value="independent" checked> Независимый</label>
         <label class="mode"><input type="radio" name="mode" value="combined"> Совместный</label>
         <label class="mode"><input type="radio" name="mode" value="cascade"> Каскадный</label>
@@ -47,7 +47,7 @@
       <div class="field" style="margin-top:17px"><span class="field-label">Компоненты и режим</span><p class="muted">Используются те же переключатели и режим, что и для ручной проверки.</p></div>
       <div class="actions"><button id="runBatch" disabled>Запустить тест</button><button class="secondary" id="downloadCsv" disabled>Скачать результаты в CSV</button></div>
       <div class="status" id="batchStatus">После выбора файла можно запускать тест.</div>
-      <p class="foot">Расширенный белый список проверяется первым. Для доверенных доменов пропускаются URL ML и URL-эвристики; анализ текста сообщения сохраняется. Обработка выполняется в браузере; CSV не отправляется на сервер.</p>
+      <p class="foot">Политика доверенных доменов и компоненты выбираются выше. В таблице показаны первые 200 записей; CSV содержит все обработанные записи. Обработка выполняется в браузере; CSV не отправляется на сервер.</p>
     </section>
   </div>
   <section class="card">
