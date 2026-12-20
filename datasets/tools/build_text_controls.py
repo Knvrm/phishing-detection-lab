@@ -57,6 +57,7 @@ def main():
     out=ROOT/"datasets/splits"/a.kind
     report={"input_rows":initial,"historical_overlap_removed":overlap,"history":{str(x):sha(x) for x in a.history},"review":{str(x):sha(x) for x in a.review},"files":{},"limitations":"Exact normalized overlap only; near duplicates, source licenses, privacy, URL training overlap and cross-task overlap require separate audit."}
     parts=[("validation",df[val]),("test",df[~val])]
+    print(json.dumps({"kind":a.kind,"input_rows":initial,"historical_overlap_removed":overlap,"remaining_classes":df.label.value_counts().to_dict(),"split_classes":{name:d.label.value_counts().to_dict() for name,d in parts}},indent=2),flush=True)
     for name,d in parts:
         if set(d.label)!={"phishing","legitimate"}: raise ValueError(name+" lacks both classes; obtain more reviewed data")
     out.mkdir(parents=True,exist_ok=True)
