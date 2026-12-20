@@ -1,0 +1,21 @@
+id,text,label
+p1,"Your account has been suspended. Verify your identity immediately.",phishing
+p2,"Confirm your bank details to restore access.",phishing
+p3,"Your mailbox is locked. Enter your password to unlock it.",phishing
+p4,"A delivery fee is required to release your parcel.",phishing
+p5,"Unusual activity detected. Confirm your account today.",phishing
+p6,"Your subscription will expire soon. Update your card details.",phishing
+p7,"Claim your reward by submitting your security code.",phishing
+p8,"Final notice: verify your identity to avoid account closure.",phishing
+p9,"Your refund is pending. Provide your bank details.",phishing
+p10,"Your payment failed. Confirm your credentials immediately.",phishing
+n1,"See you tomorrow at the office.",legitimate
+n2,"Please bring the meeting notes.",legitimate
+n3,"Your appointment is confirmed for Monday.",legitimate
+n4,"Thanks for sending the photos.",legitimate
+n5,"The library closes at six today.",legitimate
+n6,"Please review the invoice with our accounting team.",legitimate
+n7,"Never share your password with anyone.",legitimate
+n8,"The parcel arrived this morning.",legitimate
+n9,"Can we move our meeting to Friday?",legitimate
+n10,"Your monthly statement is available in the official app.",legitimate
