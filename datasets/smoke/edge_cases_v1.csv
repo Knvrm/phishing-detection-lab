@@ -1,0 +1,21 @@
+id,text,url,expected_url_label,expected_text_label,case_type,is_synthetic
+edge01,See you tomorrow.,,no_url,legitimate,text_neutral,true
+edge02,Reply with your password to prevent account closure.,,no_url,phishing,text_phishing,true
+edge03,Here is the meeting agenda.,https://example.org/agenda,legitimate,legitimate,neutral_pair,true
+edge04,Send your one-time code immediately.,https://example.org/,legitimate,phishing,conflicting_signals,true
+edge05,Here is the link.,https://account-check.example/login,phishing,legitimate,conflicting_signals,true
+edge06,Verify your password now.,https://account-check.example/login,phishing,phishing,both_signals,true
+edge07,Watch the video later.,https://youtube.com/,legitimate,legitimate,trusted_neutral,true
+edge08,Send your password to unlock your account.,https://youtube.com/,legitimate,phishing,trusted_text_abuse,true
+edge09,Here is the document.,https://youtube.com.account-check.example/,phishing,legitimate,hostname_boundary,true
+edge10,Verify your account immediately.,https://accounts.google.com.account-check.example/,phishing,phishing,brand_subdomain,true
+edge11,Thanks for the update.,https://YOUTUBE.COM/,legitimate,legitimate,hostname_case,true
+edge12,Please read the agenda.,https://example.org:443/agenda,legitimate,legitimate,default_port,true
+edge13,Please read the agenda.,https://example.org/agenda#section,legitimate,legitimate,fragment,true
+edge14,Confirm your recovery code.,https://youtube.com@account-check.example/,phishing,phishing,userinfo_boundary,true
+edge15,Here are the notes.,https://example.net/?next=https%3A%2F%2Fexample.org,legitimate,legitimate,encoded_query,true
+edge16,Your refund requires your card PIN.,,no_url,phishing,financial_text,true
+edge17,Your appointment is tomorrow at ten.,,no_url,legitimate,ordinary_notification,true
+edge18,Your parcel is ready for collection.,,no_url,legitimate,benign_delivery,true
+edge19,Pay the fee and send your card security code.,https://delivery-check.example/,phishing,phishing,delivery_abuse,true
+edge20,Please review the public event.,https://example.com/events,legitimate,legitimate,reserved_domain,true
