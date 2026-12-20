@@ -42,6 +42,10 @@ def main():
     with path.open("w",encoding="utf-8",newline="") as f:
         w=csv.DictWriter(f,fieldnames=["id","text","url","label","source","language","group_id","is_synthetic"]);w.writeheader();w.writerows(rows)
     print(json.dumps({"source_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"counts":dict(counts),"limitations":"English assumed from Latin text, not verified; URL extraction approximate; source provenance, near duplicates, URL training overlap and privacy remain to be audited."},indent=2),flush=True)
+    statuses={}
     for kind in ("text","paired"):
-        subprocess.run([sys.executable,str(ROOT/"datasets/tools/build_text_controls.py"),"--review",str(path),"--history",*map(str,history),"--kind",kind],check=True)
+        result=subprocess.run([sys.executable,str(ROOT/"datasets/tools/build_text_controls.py"),"--review",str(path),"--history",*map(str,history),"--kind",kind],check=False)
+        statuses[kind]=result.returncode
+    print(json.dumps({"build_exit_codes":statuses},indent=2))
+    if any(statuses.values()): raise SystemExit(1)
 if __name__=="__main__":main()
