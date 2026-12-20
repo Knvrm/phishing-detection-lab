@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="SELECTIVE" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="286a27f3-b5cd-4f64-86a5-7d604783808d" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/.idea/ONNX web test.iml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/inspectionProfiles/Project_Default.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/inspectionProfiles/profiles_settings.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/modules.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/create_sample.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/detector/static/url_model_test_results.csv" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/detector/static/с правилами.csv" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/detector/templates/detector/test.html" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/detector/templates/detector/test1.html" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/detector/urls.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ml/data/phishing_client_final_35features.parquet" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ml/data/phishing_own_features.parquet" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ml/data/url_dataset.csv" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ml/models/phishing_gb_model.pkl" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/ml/models/phishing_own_gb_model.pkl" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/prepare_scam_shield.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/prepare_test_sample.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/static/js/phishing_detector.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/static/models/phishing_gb_model.onnx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/static/models/phishing_own_gb_model.onnx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/static/models/text_logreg_model.onnx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/static/models/text_model_data.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/static/models/text_phishing_pipeline.onnx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/static/models/text_tfidf.json" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="FileTemplateManagerImpl">
+    <option name="RECENT_TEMPLATES">
+      <list>
+        <option value="HTML File" />
+        <option value="Python Script" />
+      </list>
+    </option>
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 7
+}</component>
+  <component name="ProjectId" id="3DDlIpK3CsoxPD5DefNNYNM54hD" />
+  <component name="ProjectLevelVcsManager" settingsEditedManually="true">
+    <ConfirmationsSetting value="2" id="Add" />
+  </component>
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "DefaultHtmlFileTemplate": "HTML File",
+    "Python.create_sample.executor": "Run",
+    "Python.prepare_scam_shield.executor": "Run",
+    "Python.prepare_test_sample.executor": "Run",
+    "Python.prepare_url_control.executor": "Run",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "git-widget-placeholder": "master",
+    "last_opened_file_path": "C:/Users/Roman/Desktop/#1/магистратура/Датасеты/datasets test",
+    "settings.editor.selected.configurable": "com.jetbrains.python.configuration.PyActiveSdkModuleConfigurable"
+  }
+}]]></component>
+  <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="C:\Users\Roman\Desktop\#1\магистратура\Датасеты\ONNX web test\ml\data" />
+      <recent name="C:\Users\Roman\Desktop\#1\магистратура\Датасеты\ONNX web test\ml\models" />
+      <recent name="C:\Users\Roman\Desktop\#1\магистратура\Датасеты\ONNX web test\static\models" />
+    </key>
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="C:\Users\Roman\Desktop\#1\магистратура\Датасеты\ONNX web test\static\models" />
+      <recent name="C:\Users\Roman\Desktop\#1\магистратура\Датасеты\ONNX web test\detector\static" />
+      <recent name="C:\Users\Roman\Desktop\#1\магистратура\Датасеты\ONNX web test\ml\data" />
+      <recent name="C:\Users\Roman\Desktop\#1\магистратура\Датасеты\ONNX web test\static\ml\data" />
+      <recent name="C:\Users\Roman\Desktop\#1\магистратура\Датасеты\ONNX web test" />
+    </key>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-python-sdk-0509580d9d50-746f403e7f0c-com.jetbrains.pycharm.community.sharedIndexes.bundled-PC-241.14494.241" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="SpellCheckerSettings" RuntimeDictionaries="0" Folders="0" CustomDictionaries="0" DefaultDictionary="application-level" UseSingleDictionary="true" transferred="true" />
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="286a27f3-b5cd-4f64-86a5-7d604783808d" name="Changes" comment="" />
+      <created>1777824447758</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1777824447758</updated>
+    </task>
+    <servers />
+  </component>
+</project>

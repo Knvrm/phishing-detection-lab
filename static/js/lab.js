@@ -1,0 +1,309 @@
+// Лабораторная страница использует существующие функции и модели из phishing_detector.js.
+let selectedDataset = null;
+let labResults = [];
+
+const $ = id => document.getElementById(id);
+function selectedConfig(){
+  return {
+    urlMl: $('urlMl').checked, textMl: $('textMl').checked,
+    urlHeur: $('urlHeur').checked, textHeur: $('textHeur').checked,
+    mode: document.querySelector('input[name="mode"]:checked')?.value || 'independent'
+  };
+}
+function classify(score){ return score >= 0.7 ? 'Фишинг' : score >= 0.4 ? 'Подозрительно' : 'Легитимно'; }
+function modeName(mode){ return ({independent:'Независимый',combined:'Совместный',cascade:'Каскадный'})[mode] || mode; }
+function stageName(stage){ return ({all:'Все выбранные компоненты', 'url+text':'Анализ ссылки и текста', 'url-only':'Только анализ ссылки'})[stage] || stage; }
+function componentName(key){ return ({urlMl:'ML-анализ URL',textMl:'ML-анализ текста',urlHeur:'Эвристики URL',textHeur:'Эвристики текста'})[key] || key; }
+function labelName(label){ return label==='phishing'?'Фишинг':label==='legitimate'?'Легитимно':label==='suspicious'?'Подозрительно':label==='separate'?'Отдельные оценки':label; }
+function ruleName(rule){ const names={trusted_domain:'доверенный домен',edu_gov_domain:'образовательный/государственный домен',trusted_brand_abuse:'имитация известного бренда',high_random_domain:'случайно выглядящий домен',ip_address:'IP-адрес вместо домена',abnormal_subdomain:'подозрительная структура поддоменов',url_shortener:'сервис сокращения ссылок',multiple_phishing_tokens:'несколько фишинговых слов в URL',many_phishing_tokens:'много фишинговых слов в URL',urgency:'срочность',credential_request:'запрос учётных данных',financial_context:'финансовый контекст',link_action:'призыв перейти по ссылке',account_threat:'угроза блокировки аккаунта'}; return String(rule).split(', ').map(part=>{const bits=part.split(':'); const prefix=bits[0]==='URL'||bits[0]==='TEXT'?bits.shift():''; const key=bits.shift()||''; const weight=bits.join(':'); return (prefix==='URL'?'Ссылка: ':prefix==='TEXT'?'Текст: ':'')+(names[key]||key)+(weight?' ('+weight+')':'');}).join(', '); }
+function pct(value){ return Number.isFinite(value) ? (value*100).toFixed(2)+'%' : '—'; }
+function safeText(value){ return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+
+// Самостоятельная оценка URL-эвристик: не зависит от вероятности URL ML.
+// Веса предварительные и предназначены для настройки на валидационной выборке.
+function evaluateUrlHeuristics(rawUrl){
+  const parsed = safeUrl(rawUrl);
+  const host = parsed.hostname.toLowerCase();
+  let score = 0.05;
+  const rules = [];
+  const add = (name, weight) => { score += weight; rules.push(name + ':' + (weight > 0 ? '+' : '') + weight); };
+  if (checkTrustedUrl(rawUrl).trusted) add('trusted_domain', -0.20);
+  if (isEducationOrGovernmentDomain(host)) add('edu_gov_domain', -0.08);
+  if (hasTrustedBrandAbuse(host)) add('trusted_brand_abuse', 0.40);
+  if (isHighlyRandomDomain(host)) add('high_random_domain', 0.28);
+  if (isIpAddress(host)) add('ip_address', 0.25);
+  if (abnormalSubdomain(host)) add('abnormal_subdomain', 0.16);
+  if (isShorteningService(host)) add('url_shortener', 0.12);
+  const hints = phishHints(rawUrl);
+  if (hints >= 2) add('multiple_phishing_tokens', 0.22);
+  if (hints >= 4) add('many_phishing_tokens', 0.18);
+  score = Math.max(0, Math.min(1, score));
+  return {score, rules};
+}
+
+// Набор простых текстовых правил. Это отдельный экспериментальный компонент, не часть обученной ML-модели.
+function evaluateTextHeuristics(text){
+  const t = String(text || '').toLowerCase();
+  const rules = [];
+  const urgency = /\b(urgent|immediately|within 24 hours|act now|final notice|today|suspended|permanently closed|expire soon)\b/i;
+  const credential = /\b(password|passcode|login details|credentials|verify your identity|confirm your account|bank details|card details|security code)\b/i;
+  const money = /\b(payment|refund|billing|invoice|transfer|prize|claim your reward|delivery fee|customs fee)\b/i;
+  let score = 0.12;
+  if (urgency.test(t)){score += 0.27;rules.push('urgency');}
+  if (credential.test(t)){score += 0.34;rules.push('credential_request');}
+  if (money.test(t)){score += 0.16;rules.push('financial_context');}
+  if (/\b(click|open|follow) (the )?(link|url)\b/i.test(t)){score += 0.12;rules.push('link_action');}
+  if (/\b(account|mailbox|subscription|package|parcel)\b/i.test(t) && /\b(blocked|locked|suspended|deactivated|deleted|on hold)\b/i.test(t)){score += 0.12;rules.push('account_threat');}
+  score = Math.max(0,Math.min(1,score));
+  return {score, rules};
+}
+
+async function runComponents(item, cfg){
+  await ensureTrustedDomainsLoaded();
+  const out = {urlMl:null,urlWhitelist:false,urlWhitelistDomain:'',textMl:null,urlHeur:null,textHeur:null,final:'not_run',rules:[],timeMs:0,stage:'all'};
+  const started = performance.now();
+  const url = (item.url || '').trim();
+  const text = (item.text || '').trim();
+  const runUrl = async () => {
+    if (!url) return;
+    const trust = checkTrustedUrl(url);
+    out.urlWhitelist = trust.trusted;
+    out.urlWhitelistDomain = trust.hostname;
+    if (trust.trusted) {
+      out.rules.push('URL:trusted_domain:URL_analysis_skipped');
+      return; // На доверенном домене пропускаем и URL ML, и URL-эвристики.
+    }
+    if (cfg.urlMl) out.urlMl = await predictUrlScore(url);
+    if (cfg.urlHeur){
+      const h = evaluateUrlHeuristics(url);
+      out.urlHeur = h.score;
+      out.rules.push(...h.rules.map(x=>'URL:'+x));
+    }
+  };
+  const runText = async () => {
+    if (!text) return;
+    if (cfg.textMl) out.textMl = await predictTextScore(text);
+    if (cfg.textHeur){
+      const h = evaluateTextHeuristics(text);
+      out.textHeur = h.score;
+      out.rules.push(...h.rules.map(x=>'TEXT:'+x));
+    }
+  };
+  if (cfg.mode === 'cascade'){
+    await runUrl();
+    const urlSignal = out.urlWhitelist ? 0 : (out.urlMl ?? out.urlHeur);
+    const shouldRunText = !url || out.urlWhitelist || urlSignal == null || (urlSignal > 0.35 && urlSignal < 0.8);
+    if (shouldRunText){ out.stage = 'url+text'; await runText(); }
+    else out.stage = 'url-only';
+  } else {
+    if (cfg.mode === 'independent'){
+      await runUrl(); await runText();
+    } else {
+      await runUrl(); await runText();
+    }
+  }
+  const activeScores = [];
+  if (cfg.urlMl && out.urlMl != null) activeScores.push(out.urlMl);
+  if ((cfg.urlMl || cfg.urlHeur) && out.urlWhitelist) activeScores.push(0);
+  if (cfg.urlHeur && out.urlHeur != null) activeScores.push(out.urlHeur);
+  if (cfg.textMl && out.textMl != null) activeScores.push(out.textMl);
+  if (cfg.textHeur && out.textHeur != null) activeScores.push(out.textHeur);
+  if (!activeScores.length){out.final='not_run';}
+  else if (cfg.mode === 'independent'){
+    // В независимом режиме итог не объединяет компоненты; показываем наиболее высокий сигнал как справочную сводку.
+    out.final = 'independent';
+  } else {
+    // Прозрачное объединение: сильный сигнал любого выбранного компонента означает фишинг;
+    // легитимно — только если все доступные сигналы ниже нижнего порога.
+    const max = Math.max(...activeScores), min = Math.min(...activeScores);
+    out.final = max >= 0.7 ? 'phishing' : max < 0.4 ? 'legitimate' : 'suspicious';
+    if (min >= 0.7) out.final = 'phishing';
+  }
+  out.timeMs = performance.now()-started;
+  return out;
+}
+
+function renderSingle(item, result, cfg){
+  const rows = [
+    ['ML-анализ URL',result.urlMl],['ML-анализ текста',result.textMl],['Эвристики URL',result.urlHeur],['Эвристики текста',result.textHeur]
+  ].filter(x=>x[1]!==null);
+  const scoreRows = rows.map(([name,score])=>`<div style="display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #edf0f5"><span>${name}</span><b>${(score*100).toFixed(2)}% · ${classify(score)}</b></div>`).join('');
+  $('singleResult').className='';
+  $('singleResult').innerHTML = `<div style="font-weight:700;font-size:18px;margin-bottom:10px">Итог: <span class="pill ${result.final}">${result.final==='phishing'?'Фишинг':result.final==='legitimate'?'Легитимно':result.final==='suspicious'?'Подозрительно':result.final==='independent'?'Компоненты оценены отдельно':'Не проверено'}</span></div>${result.urlWhitelist?'<div style="display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #edf0f5"><span>Белый список URL</span><b>Доверенный домен · URL-анализ пропущен</b></div>':''}${scoreRows || '<p class="muted">Нет выбранных компонентов или отсутствуют данные для проверки.</p>'}<p class="muted">Режим: ${modeName(cfg.mode)} · Этапы: ${stageName(result.stage)} · Время: ${result.timeMs.toFixed(2)} мс</p>${result.urlWhitelist?'<p class="muted">Домен '+safeText(result.urlWhitelistDomain)+' найден в белом списке. URL-модель не запускалась.</p>':''}${result.rules.length?'<p class="muted">Сработавшие правила: '+safeText(ruleName(result.rules.join(', ')))+'</p>':''}`;
+}
+$('runSingle').addEventListener('click',async()=>{
+  const cfg=selectedConfig(), item={text:$('messageInputLab').value,url:$('urlInputLab').value};
+  if(!cfg.urlMl&&!cfg.textMl&&!cfg.urlHeur&&!cfg.textHeur){$('singleStatus').textContent='Выберите хотя бы один компонент анализа.';return;}
+  if(!item.text&&!item.url){$('singleStatus').textContent='Введите текст сообщения или ссылку.';return;}
+  $('runSingle').disabled=true;$('singleStatus').textContent='Выполняется анализ…';
+  try{const r=await runComponents(item,cfg);renderSingle(item,r,cfg);$('singleStatus').textContent='Анализ завершён.';}
+  catch(e){$('singleStatus').textContent='Ошибка: '+e.message;console.error(e);}
+  finally{$('runSingle').disabled=false;}
+});
+$('clearSingle').addEventListener('click',()=>{$('messageInputLab').value='';$('urlInputLab').value='';$('singleResult').className='empty';$('singleResult').textContent='Результаты анализа появятся здесь.';$('singleStatus').textContent='';});
+
+$('datasetFile').addEventListener('change',e=>{
+  selectedDataset=e.target.files?.[0]||null;
+  $('fileName').textContent=selectedDataset?selectedDataset.name:'Файл не выбран';
+  $('runBatch').disabled=!selectedDataset;
+  $('batchStatus').textContent=selectedDataset?'Файл выбран. Нажмите «Запустить тест».':'После выбора файла можно запускать тест.';
+});
+function parseCsvRows(text, delimiter){
+  const rows=[];let row=[],field='',quoted=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(ch==='"'){
+      if(quoted&&text[i+1]==='"'){field+='"';i++;}
+      else quoted=!quoted;
+    } else if(ch===delimiter&&!quoted){row.push(field);field='';}
+    else if((ch==='\n'||ch==='\r')&&!quoted){
+      if(ch==='\r'&&text[i+1]==='\n')i++;
+      row.push(field);if(row.some(v=>v.trim()!==''))rows.push(row);
+      row=[];field='';
+    } else field+=ch;
+  }
+  row.push(field);if(row.some(v=>v.trim()!==''))rows.push(row);
+  return rows;
+}
+function normalizeLabel(value){
+  const s=String(value??'').trim().toLowerCase();
+  if(['phishing','phish','spam','bad','malicious','1','true'].includes(s))return 'phishing';
+  if(['legitimate','legit','ham','safe','benign','good','0','false'].includes(s))return 'legitimate';
+  throw new Error(`Неизвестная метка "${value}". Используйте phishing (фишинг), legitimate (легитимное сообщение) или 1/0.`);
+}
+function parseOneCellExample(value,index){
+  // Формат одной ячейки: метка + URL + произвольный текст в любом порядке.
+  const original=String(value??'').trim();
+  if(!original)return null;
+  const labelRe=/(^|[\s|;,\[\](){}])((?:phishing|phish|spam|malicious|legitimate|legit|ham|safe|benign|good|true|false|1|0))(?=$|[\s|;,\[\](){}])/i;
+  const lm=original.match(labelRe);
+  if(!lm)throw new Error(`Строка ${index}: не найдена метка. Укажите phishing (фишинг) или legitimate (легитимное сообщение).`);
+  const label=normalizeLabel(lm[2]);
+  const urlRe=/(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/i;
+  const um=original.match(urlRe);
+  const url=um?um[0].replace(/[.,!?;:)\]}]+$/,''):'';
+  let message=original;
+  if(um)message=message.replace(um[0],' ');
+  message=message.replace(lm[0],' ').replace(/[|;\t]+/g,' ').replace(/\s+/g,' ').replace(/^[-–—:\s]+|[-–—:\s]+$/g,'').trim();
+  if(!url&&!message)throw new Error(`Строка ${index}: не удалось извлечь ни ссылку, ни текст сообщения.`);
+  return {id:String(index),text:message,url,label};
+}
+function parseCsv(text){
+  // Убираем BOM и необязательную Excel-строку sep=;.
+  let source=String(text??'').replace(/^\uFEFF/,'').replace(/^sep\s*=\s*[;,\t|]\s*\r?\n/i,'');
+  if(!source.trim())return [];
+
+  // Сначала пробуем распознать стандартный CSV с заголовками.
+  const firstLine=(source.split(/\r?\n/,1)[0]||'').replace(/^"|"$/g,'');
+  const candidates=[';',',','\t','|'];
+  let delimiter=';';
+  let headerCells=null;
+  for(const d of candidates){
+    const parsed=parseCsvRows(firstLine,d);
+    const hs=(parsed[0]||[]).map(x=>x.replace(/^\uFEFF/,'').trim().toLowerCase());
+    if(hs.some(x=>['url','link','url_address'].includes(x))&&hs.some(x=>['label','target','class','true_label'].includes(x))){delimiter=d;headerCells=hs;break;}
+  }
+  if(headerCells){
+    const rows=parseCsvRows(source,delimiter);
+    const headers=(rows.shift()||[]).map(x=>x.replace(/^\uFEFF/,'').trim().toLowerCase());
+    const index=(...names)=>headers.findIndex(h=>names.includes(h));
+    const ti=index('text','message','message_text','content');
+    const ui=index('url','link','url_address');
+    const li=index('label','target','class','true_label');
+    const ii=index('id');
+    return rows.map((r,i)=>({
+      id:ii>=0?(r[ii]||String(i+1)):String(i+1),
+      text:ti>=0?(r[ti]||''):'',
+      url:r[ui]||'',
+      label:normalizeLabel(r[li])
+    })).filter(x=>x.url||x.text);
+  }
+
+  // Заголовков нет: принимаем распространённый вариант «один пример = одна ячейка/строка».
+  // Также поддерживаем строки без заголовков, где URL, метка и текст разнесены по столбцам.
+  let rows=null;
+  for(const d of [';','\t','|',',']){
+    const test=parseCsvRows(source,d);
+    if(test.some(r=>r.length>1&&r.some(c=>/https?:\/\//i.test(c))&&r.some(c=>/^(phishing|phish|spam|malicious|legitimate|legit|ham|safe|benign|good|1|0|true|false)$/i.test(c.trim())))){rows=test;break;}
+  }
+  if(rows){
+    return rows.map((r,i)=>{
+      const labelIndex=r.findIndex(c=>/^(phishing|phish|spam|malicious|legitimate|legit|ham|safe|benign|good|1|0|true|false)$/i.test(c.trim()));
+      const urlIndex=r.findIndex(c=>/^(https?:\/\/|www\.)/i.test(c.trim()));
+      if(labelIndex<0)throw new Error(`Строка ${i+1}: не найдена метка. Укажите phishing или legitimate.`);
+      const label=normalizeLabel(r[labelIndex]);
+      const url=urlIndex>=0?r[urlIndex].trim():'';
+      const text=r.filter((_,j)=>j!==labelIndex&&j!==urlIndex).join(' ').trim();
+      return {id:String(i+1),text,url,label};
+    }).filter(x=>x.text||x.url);
+  }
+
+  // Если каждая запись целиком находится в одной ячейке, извлекаем метку и URL из её содержимого.
+  const oneCellRows=parseCsvRows(source,';');
+  const cells=[];
+  for(const r of oneCellRows){
+    if(r.length===1){
+      // Если в одной ячейке скопировано несколько записей с переносами строк — разбиваем их.
+      const parts=r[0].split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      cells.push(...parts);
+    } else {
+      cells.push(r.join(' '));
+    }
+  }
+  return cells.map((cell,i)=>parseOneCellExample(cell,i+1)).filter(Boolean);
+}
+$('runBatch').addEventListener('click',async()=>{
+  if(!selectedDataset)return;
+  const cfg=selectedConfig();if(!cfg.urlMl&&!cfg.textMl&&!cfg.urlHeur&&!cfg.textHeur){$('batchStatus').textContent='Выберите хотя бы один компонент анализа.';return;}
+  $('runBatch').disabled=true;$('downloadCsv').disabled=true;$('batchStatus').textContent='Чтение CSV-файла…';
+  try{
+    const content=await selectedDataset.text();const data=parseCsv(content);
+    if(!data.length)throw new Error('В файле не найдены строки с данными.');
+    labResults=[];let TP=0,TN=0,FP=0,FN=0,elapsed=0;
+    const componentStats={urlMl:[0,0,0,0],textMl:[0,0,0,0],urlHeur:[0,0,0,0],textHeur:[0,0,0,0]};
+    $('resultsBody').innerHTML='';
+    for(let i=0;i<data.length;i++){
+      const r=await runComponents(data[i],cfg);elapsed+=r.timeMs;
+      const pred = cfg.mode==='independent' ? 'separate' : (r.final==='suspicious'?(Math.max(r.urlMl||0,r.textMl||0,r.urlHeur||0,r.textHeur||0)>=0.5?'phishing':'legitimate'):r.final);
+      if(pred==='phishing'&&data[i].label==='phishing')TP++;
+      else if(pred==='legitimate'&&data[i].label==='legitimate')TN++;
+      else if(pred==='phishing'&&data[i].label==='legitimate')FP++;
+      else if(pred==='legitimate'&&data[i].label==='phishing')FN++;
+      for(const key of Object.keys(componentStats)){
+        const score=r[key]; if(score===null) continue;
+        const p=score>=0.5?'phishing':'legitimate', st=componentStats[key];
+        if(p==='phishing'&&data[i].label==='phishing')st[0]++; else if(p==='legitimate'&&data[i].label==='legitimate')st[1]++; else if(p==='phishing')st[2]++; else st[3]++;
+      }
+      const item={...data[i],...r,predicted:pred,correct:pred===data[i].label};labResults.push(item);
+      const tr=document.createElement('tr');
+      const cell=(v)=>{const td=document.createElement('td');td.textContent=v??'—';return td;};
+      tr.append(cell(data[i].id),cell(data[i].text),cell(data[i].url),cell(labelName(data[i].label)),cell(r.urlWhitelist?'Да: '+r.urlWhitelistDomain:'Нет'),cell(r.urlMl==null?'—':pct(r.urlMl)),cell(r.textMl==null?'—':pct(r.textMl)),cell(r.urlHeur==null?'—':pct(r.urlHeur)),cell(r.textHeur==null?'—':pct(r.textHeur)),cell(labelName(pred)),cell(r.timeMs.toFixed(2)));
+      $('resultsBody').appendChild(tr);
+      $('batchStatus').textContent=`Обработано ${i+1} из ${data.length}…`;
+      if(i%5===0)await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    const total=TP+TN+FP+FN,accuracy=total?(TP+TN)/total:0,precision=TP/(TP+FP||1),recall=TP/(TP+FN||1),f1=2*precision*recall/(precision+recall||1);
+    if(cfg.mode==='independent'){
+      for(const id of ['mAccuracy','mPrecision','mRecall','mF1','mTP','mTN','mFP','mFN'])$(id).textContent='—';
+    } else {
+      $('mAccuracy').textContent=pct(accuracy);$('mPrecision').textContent=pct(precision);$('mRecall').textContent=pct(recall);$('mF1').textContent=pct(f1);
+      $('mTP').textContent=TP;$('mTN').textContent=TN;$('mFP').textContent=FP;$('mFN').textContent=FN;
+    }
+    let compHtml='<h3 style="font-size:15px;margin:20px 0 10px">Показатели отдельных компонентов</h3><div class="table-wrap"><table><thead><tr><th>Компонент</th><th>Доля верных ответов</th><th>Точность положительного класса</th><th>Полнота</th><th>Мера F1</th><th>Число оценок</th><th>TP — верно найден фишинг</th><th>TN — верно найдено легитимное</th><th>FP — ложная тревога</th><th>FN — пропущенный фишинг</th></tr></thead><tbody>';
+    for(const [key,st] of Object.entries(componentStats)){if(!cfg[key])continue;const [a,b,c,d]=st;const n=a+b+c+d;if(!n)continue;const pr=a/(a+c||1),re=a/(a+d||1),f=2*pr*re/(pr+re||1);compHtml+=`<tr><td>${componentName(key)}</td><td>${pct((a+b)/n)}</td><td>${pct(pr)}</td><td>${pct(re)}</td><td>${pct(f)}</td><td>${n}</td><td>${a}</td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`;}
+    compHtml+='</tbody></table></div>';
+    $('componentMetrics').innerHTML=compHtml;
+    $('batchStatus').textContent=`Готово: ${data.length} примеров · среднее время ${(elapsed/(data.length||1)).toFixed(2)} мс · режим: ${modeName(cfg.mode)}.`;
+    $('downloadCsv').disabled=false;
+  }catch(e){$('batchStatus').textContent='Ошибка: '+e.message;console.error(e);}
+  finally{$('runBatch').disabled=!selectedDataset;}
+});
+
+$('downloadCsv').addEventListener('click',()=>{
+  if(!labResults.length)return;
+  const headers=['id','text','url','true_label','url_whitelisted','whitelist_domain','url_ml_score','text_ml_score','url_heuristic_score','text_heuristic_score','final_label','predicted_label','correct','rules','stage','time_ms'];
+  const esc=v=>{const s=String(v??'');return /[",;\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+  const rows=labResults.map(r=>[r.id,r.text,r.url,r.label,r.urlWhitelist,r.urlWhitelistDomain,r.urlMl,r.textMl,r.urlHeur,r.textHeur,r.final,r.predicted,r.predicted==='separate'?'see_component_metrics':r.correct,r.rules.join('|'),r.stage,r.timeMs.toFixed(3)].map(esc).join(';'));
+  const blob=new Blob(['\uFEFF'+headers.join(';')+'\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download='phishing_lab_results.csv';a.click();URL.revokeObjectURL(u);
+});

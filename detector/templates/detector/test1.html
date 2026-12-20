@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>ONNX Browser Test</title>
+</head>
+<body>
+  <h1>ONNX Browser Test</h1>
+
+  <button onclick="runModel()">Run model</button>
+
+  <pre id="output">Нажми кнопку для запуска модели</pre>
+
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+
+  <script>
+    async function runModel() {
+      const output = document.getElementById("output");
+
+      try {
+        output.textContent = "Loading test sample...\n";
+
+        const sampleResponse = await fetch("/static/test_sample.json");
+        const sample = await sampleResponse.json();
+
+        output.textContent += "URL: " + sample.url + "\n";
+        output.textContent += "True label: " + sample.true_label + "\n";
+        output.textContent += "Python proba: " + JSON.stringify(sample.python_proba) + "\n\n";
+
+        output.textContent += "Loading ONNX model...\n";
+
+        const session = await ort.InferenceSession.create(
+          "/static/models/phishing_gb_model.onnx"
+        );
+
+        output.textContent += "Model loaded\n";
+        output.textContent += "Inputs: " + JSON.stringify(session.inputNames) + "\n";
+        output.textContent += "Outputs: " + JSON.stringify(session.outputNames) + "\n\n";
+
+        const features = new Float32Array(sample.features);
+
+        const inputName = session.inputNames[0];
+        const tensor = new ort.Tensor("float32", features, [1, 35]);
+
+        const results = await session.run({
+          [inputName]: tensor
+        });
+
+        const label = results.label.data[0];
+        const probabilities = results.probabilities.data;
+
+        const legitimateProb = probabilities[0];
+        const phishingProb = probabilities[1];
+
+        output.textContent += "ONNX prediction: " + label + "\n";
+        output.textContent += "ONNX legitimate: " + legitimateProb + "\n";
+        output.textContent += "ONNX phishing: " + phishingProb + "\n\n";
+
+        output.textContent += "Compare with Python:\n";
+        output.textContent += "Python legitimate: " + sample.python_proba.legitimate + "\n";
+        output.textContent += "Python phishing: " + sample.python_proba.phishing + "\n";
+
+        console.log(results);
+
+      } catch (error) {
+        output.textContent += "\nERROR:\n" + error;
+        console.error(error);
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Лаборатория обнаружения фишинга</title>
+  <style>
+    :root{--bg:#f4f6fb;--card:#fff;--ink:#172033;--muted:#687386;--line:#e4e8f0;--blue:#315ee8;--blue2:#244ac1;--green:#16845b;--red:#c43d4d;--amber:#a76b12}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,Segoe UI,Arial,sans-serif}
+    .top{background:#111b31;color:white;padding:28px 24px 30px}.top-inner{max-width:1180px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:24px}
+    .eyebrow{font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:#9eb4f9;font-weight:700}.top h1{font-size:30px;line-height:1.15;margin:7px 0}.top p{margin:0;color:#c3ccdc;max-width:680px}.legacy{color:#fff;text-decoration:none;border:1px solid #53617b;border-radius:10px;padding:11px 16px;white-space:nowrap;font-weight:600}.legacy:hover{background:#263653}
+    main{max-width:1180px;margin:28px auto;padding:0 20px 50px}.section-title{font-size:19px;margin:0 0 5px}.section-sub{color:var(--muted);margin:0 0 18px}.grid{display:grid;grid-template-columns:1.05fr .95fr;gap:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 5px 20px rgba(27,39,68,.035);margin-bottom:18px}.card h2{font-size:17px;margin:0 0 16px}.field{margin-bottom:14px}.field label,.field-label{display:block;font-weight:650;margin-bottom:7px}.field input[type=text],textarea{width:100%;border:1px solid #d5dbe6;border-radius:9px;padding:12px 13px;font:inherit;color:var(--ink);background:#fff}.field textarea{resize:vertical;min-height:105px}.components{display:grid;grid-template-columns:1fr 1fr;gap:10px}.toggle{border:1px solid var(--line);padding:11px 12px;border-radius:10px;display:flex;gap:9px;align-items:flex-start;font-size:14px}.toggle input{margin-top:4px;accent-color:var(--blue)}.toggle small{display:block;color:var(--muted);font-size:12px}.modes{display:flex;gap:10px;flex-wrap:wrap}.mode{display:flex;gap:7px;align-items:center;border:1px solid var(--line);padding:9px 11px;border-radius:9px;font-size:13px}.mode input{accent-color:var(--blue)}
+    button{border:0;border-radius:9px;padding:11px 16px;font:inherit;font-weight:650;cursor:pointer;background:var(--blue);color:#fff}button:hover{background:var(--blue2)}button.secondary{background:#eef2ff;color:#2849b6}button.secondary:hover{background:#e0e8ff}button:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}.muted{color:var(--muted);font-size:13px}.drop{border:1px dashed #aab6cb;background:#fafbfe;border-radius:12px;padding:18px;text-align:center}.drop input{max-width:100%;margin:8px auto}.file-name{font-weight:600;margin-top:7px;overflow-wrap:anywhere}.status{margin-top:12px;color:var(--muted);font-size:13px;min-height:20px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.metric{border:1px solid var(--line);border-radius:11px;padding:13px}.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{font-size:23px;display:block;margin-top:3px}.table-wrap{overflow:auto;max-height:480px;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;font-size:13px;min-width:800px}th,td{text-align:left;padding:10px 11px;border-bottom:1px solid var(--line);vertical-align:top}th{position:sticky;top:0;background:#f7f8fb;z-index:1;color:#596579}td{max-width:270px;overflow-wrap:anywhere}.pill{display:inline-block;padding:3px 8px;border-radius:99px;font-size:11px;font-weight:700;background:#edf0f5}.pill.phishing{background:#fdebed;color:var(--red)}.pill.legitimate{background:#e7f6ef;color:var(--green)}.pill.suspicious{background:#fff3dc;color:var(--amber)}.empty{color:var(--muted);text-align:center;padding:25px}.foot{color:#7a8495;font-size:12px;margin:14px 2px}
+    @media(max-width:850px){.grid{grid-template-columns:1fr}.top-inner{align-items:flex-start;flex-direction:column}.metrics{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.components{grid-template-columns:1fr}.top h1{font-size:25px}.card{padding:16px}}
+  </style>
+</head>
+<body>
+<header class="top"><div class="top-inner"><div><div class="eyebrow">ЭКСПЕРИМЕНТАЛЬНАЯ СРЕДА</div><h1>Лаборатория обнаружения фишинга</h1><p>Проверка URL и сообщений, сравнение моделей и эвристик, массовое тестирование на собственных CSV-наборах.</p></div><a class="legacy" href="{% url 'test_page' %}">Старая версия интерфейса ↗</a></div></header>
+<main>
+  <div class="grid">
+    <section class="card">
+      <h2>Ручная проверка</h2>
+      <div class="field"><label for="messageInputLab">Текст сообщения</label><textarea id="messageInputLab" placeholder="Your account has been suspended. Verify your identity..."></textarea></div>
+      <div class="field"><label for="urlInputLab">URL из сообщения</label><input id="urlInputLab" type="text" placeholder="https://example.com/login"></div>
+      <div class="field"><span class="field-label">Компоненты обнаружения</span>
+        <div class="components">
+          <label class="toggle"><input type="checkbox" id="urlMl" checked><span><b>ML-анализ URL</b><small>Сначала белый список, затем градиентный бустинг / ONNX</small></span></label>
+          <label class="toggle"><input type="checkbox" id="textMl" checked><span><b>ML-анализ текста</b><small>TF-IDF + логистическая регрессия</small></span></label>
+          <label class="toggle"><input type="checkbox" id="urlHeur" checked><span><b>Эвристики URL</b><small>Правила анализа адреса и домена</small></span></label>
+          <label class="toggle"><input type="checkbox" id="textHeur" checked><span><b>Эвристики текста</b><small>Признаки социальной инженерии</small></span></label>
+        </div>
+      </div>
+      <div class="field"><span class="field-label">Режим выполнения</span><div class="modes">
+        <label class="mode"><input type="radio" name="mode" value="independent" checked> Независимый</label>
+        <label class="mode"><input type="radio" name="mode" value="combined"> Совместный</label>
+        <label class="mode"><input type="radio" name="mode" value="cascade"> Каскадный</label>
+      </div></div>
+      <div class="actions"><button id="runSingle">Проверить</button><button class="secondary" id="clearSingle">Очистить</button></div>
+      <div class="status" id="singleStatus"></div>
+      <div id="singleResult" class="empty">Результаты проверки появятся здесь.</div>
+    </section>
+    <section class="card">
+      <h2>Массовое тестирование CSV</h2>
+      <p class="muted">Выберите CSV-файл со столбцами <b>text</b> (текст), <b>url</b> (ссылка) и <b>label</b> (метка). Поддерживаются запятая, точка с запятой, табуляция и упрощённый формат: один пример в одной ячейке.</p>
+      <div class="drop"><b>Выберите файл на компьютере</b><br><span class="muted">Формат .csv · сообщения на английском языке</span><br><input type="file" id="datasetFile" accept=".csv,text/csv"><div class="file-name" id="fileName">Файл не выбран</div></div>
+      <div class="field" style="margin-top:17px"><span class="field-label">Компоненты и режим</span><p class="muted">Используются те же переключатели и режим, что и для ручной проверки.</p></div>
+      <div class="actions"><button id="runBatch" disabled>Запустить тест</button><button class="secondary" id="downloadCsv" disabled>Скачать результаты в CSV</button></div>
+      <div class="status" id="batchStatus">После выбора файла можно запускать тест.</div>
+      <p class="foot">Расширенный белый список проверяется первым. Для доверенных доменов пропускаются URL ML и URL-эвристики; анализ текста сообщения сохраняется. Обработка выполняется в браузере; CSV не отправляется на сервер.</p>
+    </section>
+  </div>
+  <section class="card">
+    <h2>Сводные результаты</h2>
+    <div class="metrics">
+      <div class="metric"><span>Точность (Accuracy)</span><strong id="mAccuracy">—</strong></div>
+      <div class="metric"><span>Точность положительного класса (Precision)</span><strong id="mPrecision">—</strong></div>
+      <div class="metric"><span>Полнота (Recall)</span><strong id="mRecall">—</strong></div>
+      <div class="metric"><span>Мера F1</span><strong id="mF1">—</strong></div>
+      <div class="metric"><span>TP — верно найденный фишинг</span><strong id="mTP">—</strong></div>
+      <div class="metric"><span>TN — верное легитимное сообщение</span><strong id="mTN">—</strong></div>
+      <div class="metric"><span>FP — ложная тревога</span><strong id="mFP">—</strong></div>
+      <div class="metric"><span>FN — пропущенный фишинг</span><strong id="mFN">—</strong></div>
+    </div>
+    <div id="componentMetrics"></div>
+  </section>
+  <section class="card">
+    <h2>Результаты по отдельным примерам</h2>
+    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Текст</th><th>URL</th><th>Правильная метка</th><th>Белый список</th><th>ML URL</th><th>ML текста</th><th>Эвристики URL</th><th>Эвристики текста</th><th>Итог</th><th>Время, мс</th></tr></thead><tbody id="resultsBody"><tr><td colspan="11" class="empty">Пока нет результатов. Загрузите CSV-файл и запустите тест.</td></tr></tbody></table></div>
+  </section>
+  <p class="foot">Экспериментальная среда. Показатели зависят от состава тестового набора. Синтетические данные подходят для проверки интерфейса и логики, но не заменяют независимую тестовую выборку.</p>
+</main>
+<script>window.TRUSTED_DOMAINS_URL = "{% static 'data/trusted_domains.json' %}";</script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js"></script>
+<script src="{% static 'js/phishing_detector.js' %}"></script>
+<script src="{% static 'js/lab.js' %}"></script>
+</body></html>
