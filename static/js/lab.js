@@ -12,13 +12,15 @@ function selectedConfig(batch=false){
     trustPolicy: $(prefix+'trustPolicy').value,
     urlHeuristicsVersion: 'v2-constrained',
     textHeuristicsVersion: 'v2',
+    cascadeVersion: 'or-short-circuit-v1',
+    fusion: 'or',
     threshold: batch?Number($('batchThreshold').value):0.5,
     mode: document.querySelector('input[name="'+prefix+'mode"]:checked')?.value || 'independent'
   };
 }
-function classify(score){ return score >= 0.7 ? 'Фишинг' : score >= 0.4 ? 'Подозрительно' : 'Легитимно'; }
+function classify(score){ return score >= 0.5 ? 'Фишинг' : 'Легитимно'; }
 function modeName(mode){ return ({independent:'Независимый',combined:'Совместный',cascade:'Каскадный'})[mode] || mode; }
-function stageName(stage){ return ({all:'Все выбранные компоненты', 'url+text':'Анализ ссылки и текста', 'url-only':'Только анализ ссылки'})[stage] || stage; }
+function stageName(stage){ if(stage.startsWith('early-'))return 'Ранний выход: '+componentName(stage.slice(6)); if(stage==='cascade-complete')return 'Каскад завершён'; return ({all:'Все выбранные компоненты', 'url+text':'Анализ ссылки и текста', 'url-only':'Только анализ ссылки'})[stage] || stage; }
 function componentName(key){ return ({urlMl:'ML-анализ URL',textMl:'ML-анализ текста',urlHeur:'Эвристики URL',textHeur:'Эвристики текста'})[key] || key; }
 function labelName(label){ return label==='phishing'?'Фишинг':label==='legitimate'?'Легитимно':label==='suspicious'?'Подозрительно':label==='separate'?'Отдельные оценки':label; }
 function ruleName(rule){ const names={http_scheme:'HTTP',nonroot_path:'непустой путь',query_parameters:'параметры запроса',long_url:'длинный URL',long_path:'длинный путь',host_digits:'цифры в хосте',host_hyphen:'дефис в хосте',long_host:'длинный хост',host_many_dots:'много точек в хосте',punycode:'Punycode',digits_hyphen:'цифры и дефис',digits_many_dots:'цифры и точки',digits_high_entropy:'цифры и высокая энтропия',trusted_domain:'доверенный домен',edu_gov_domain:'образовательный/государственный домен',trusted_brand_abuse:'имитация известного бренда',high_random_domain:'случайно выглядящий домен',ip_address:'IP-адрес вместо домена',abnormal_subdomain:'подозрительная структура поддоменов',url_shortener:'сервис сокращения ссылок',multiple_phishing_tokens:'несколько фишинговых слов в URL',many_phishing_tokens:'много фишинговых слов в URL',urgency:'срочность',credential_request:'запрос учётных данных',financial_context:'финансовый контекст',link_action:'призыв перейти по ссылке',account_threat:'угроза блокировки аккаунта',delivery_problem:'проблема доставки',payment_pressure:'давление с требованием оплаты',identity_action:'подтверждение данных',financial_alert:'подозрительная транзакция',benefit_action:'предложение льготы или награды'}; return String(rule).split(', ').map(part=>{const bits=part.split(':'); const prefix=bits[0]==='URL'||bits[0]==='TEXT'?bits.shift():''; const key=bits.shift()||''; const weight=bits.join(':'); return (prefix==='URL'?'Ссылка: ':prefix==='TEXT'?'Текст: ':'')+(names[key]||key)+(weight?' ('+weight+')':'');}).join(', '); }
@@ -95,68 +97,39 @@ function evaluateTextHeuristics(text){
   return {score, rules};
 }
 
-async function runComponents(item, cfg){
+// Full OR and short-circuit OR share the same threshold and component order.
+function binaryDecision(out,cfg){
+  const scores=['urlHeur','textHeur','urlMl','textMl'].map(k=>out[k]).filter(Number.isFinite);
+  if(out.urlWhitelist&&(cfg.urlMl||cfg.urlHeur))scores.push(0);
+  return !scores.length?'not_run':scores.some(v=>v>=cfg.threshold)?'phishing':'legitimate';
+}
+async function runComponents(item,cfg){
   await ensureTrustedDomainsLoaded();
-  const out = {urlMl:null,urlWhitelist:false,urlWhitelistDomain:'',textMl:null,urlHeur:null,textHeur:null,final:'not_run',rules:[],timeMs:0,stage:'all'};
-  const started = performance.now();
-  const url = (item.url || '').trim();
-  const text = (item.text || '').trim();
-  const runUrl = async () => {
-    if (!url) return;
-    const trust = checkTrustedUrl(url);
-    out.urlWhitelist = cfg.trustPolicy === 'bypass' && trust.trusted;
-    out.urlWhitelistDomain = trust.hostname;
-    if (out.urlWhitelist) {
-      out.rules.push('URL:trusted_domain:URL_analysis_skipped');
-      return; // На доверенном домене пропускаем и URL ML, и URL-эвристики.
-    }
-    if (cfg.urlMl) out.urlMl = await predictUrlScore(url, {bypassTrusted:false});
-    if (cfg.urlHeur){
-      const h = evaluateUrlHeuristics(url, cfg.trustPolicy === 'signal');
-      out.urlHeur = h.score;
-      out.rules.push(...h.rules.map(x=>'URL:'+x));
-    }
-  };
-  const runText = async () => {
-    if (!text) return;
-    if (cfg.textMl) out.textMl = await predictTextScore(text);
-    if (cfg.textHeur){
-      const h = evaluateTextHeuristics(text);
-      out.textHeur = h.score;
-      out.rules.push(...h.rules.map(x=>'TEXT:'+x));
-    }
-  };
-  if (cfg.mode === 'cascade'){
-    await runUrl();
-    const urlSignal = out.urlWhitelist ? 0 : (Math.max(...[out.urlMl,out.urlHeur].filter(v=>v!=null)));
-    const shouldRunText = !url || out.urlWhitelist || !Number.isFinite(urlSignal) || (urlSignal > 0.35 && urlSignal < 0.8);
-    if (shouldRunText){ out.stage = 'url+text'; await runText(); }
-    else out.stage = 'url-only';
-  } else {
-    if (cfg.mode === 'independent'){
-      await runUrl(); await runText();
-    } else {
-      await runUrl(); await runText();
-    }
+  const out={urlMl:null,urlWhitelist:false,urlWhitelistDomain:'',textMl:null,urlHeur:null,textHeur:null,final:'not_run',rules:[],timeMs:0,stage:'all'};
+  const started=performance.now();
+  const url=(item.url||'').trim(), text=(item.text||'').trim();
+  if(url&&(cfg.urlMl||cfg.urlHeur)){
+    const trust=checkTrustedUrl(url);
+    out.urlWhitelist=cfg.trustPolicy==='bypass'&&trust.trusted;
+    out.urlWhitelistDomain=trust.hostname;
+    if(out.urlWhitelist)out.rules.push('URL:trusted_domain:URL_analysis_skipped');
   }
-  const activeScores = [];
-  if (cfg.urlMl && out.urlMl != null) activeScores.push(out.urlMl);
-  if ((cfg.urlMl || cfg.urlHeur) && out.urlWhitelist) activeScores.push(0);
-  if (cfg.urlHeur && out.urlHeur != null) activeScores.push(out.urlHeur);
-  if (cfg.textMl && out.textMl != null) activeScores.push(out.textMl);
-  if (cfg.textHeur && out.textHeur != null) activeScores.push(out.textHeur);
-  if (!activeScores.length){out.final='not_run';}
-  else if (cfg.mode === 'independent'){
-    // В независимом режиме итог не объединяет компоненты; показываем наиболее высокий сигнал как справочную сводку.
-    out.final = 'independent';
-  } else {
-    // Прозрачное объединение: сильный сигнал любого выбранного компонента означает фишинг;
-    // легитимно — только если все доступные сигналы ниже нижнего порога.
-    const max = Math.max(...activeScores), min = Math.min(...activeScores);
-    out.final = max >= 0.7 ? 'phishing' : max < 0.4 ? 'legitimate' : 'suspicious';
-    if (min >= 0.7) out.final = 'phishing';
+  const steps=[
+    ['urlHeur',!!url&&!out.urlWhitelist,()=>{const h=evaluateUrlHeuristics(url,cfg.trustPolicy==='signal');out.rules.push(...h.rules.map(x=>'URL:'+x));return h.score;}],
+    ['textHeur',!!text,()=>{const h=evaluateTextHeuristics(text);out.rules.push(...h.rules.map(x=>'TEXT:'+x));return h.score;}],
+    ['urlMl',!!url&&!out.urlWhitelist,()=>predictUrlScore(url,{bypassTrusted:false})],
+    ['textMl',!!text,()=>predictTextScore(text)]
+  ].filter(([key,available])=>cfg[key]&&available);
+  for(let i=0;i<steps.length;i++){
+    const [key,,run]=steps[i];
+    const value=await run();
+    if(!Number.isFinite(value))throw new Error('Invalid score: '+key);
+    out[key]=value;
+    if(cfg.mode==='cascade'&&value>=cfg.threshold&&i<steps.length-1){out.stage='early-'+key;break;}
   }
-  out.timeMs = performance.now()-started;
+  if(cfg.mode==='cascade'&&out.stage==='all')out.stage='cascade-complete';
+  out.final=cfg.mode==='independent'?'independent':binaryDecision(out,cfg);
+  out.timeMs=performance.now()-started;
   return out;
 }
 
@@ -319,7 +292,7 @@ $('runBatch').addEventListener('click',async()=>{
       const r=await runComponents(data[i],cfg);elapsed+=r.timeMs;
       const scores=['urlMl','textMl','urlHeur','textHeur'].map(k=>r[k]).filter(Number.isFinite);
       if(r.urlWhitelist&&(cfg.urlMl||cfg.urlHeur))scores.push(0);
-      const pred=cfg.mode==='independent'?'separate':!scores.length?'not_run':Math.max(...scores)>=cfg.threshold?'phishing':'legitimate';
+      const pred=cfg.mode==='independent'?'separate':binaryDecision(r,cfg);
       if(pred==='phishing'&&data[i].label==='phishing')TP++;
       else if(pred==='legitimate'&&data[i].label==='legitimate')TN++;
       else if(pred==='phishing'&&data[i].label==='legitimate')FP++;
@@ -351,7 +324,7 @@ $('runBatch').addEventListener('click',async()=>{
     $('componentMetrics').innerHTML=compHtml;
     $('batchStatus').textContent=`Готово: ${data.length} примеров · среднее время ${(elapsed/(data.length||1)).toFixed(2)} мс · режим: ${modeName(cfg.mode)}.`;
     const complete=labResults.length===data.length;
-    experimentManifest={schema:1,createdAt:new Date().toISOString(),dataset:{name:file.name,sha256:digest,rows:data.length},config:cfg,thresholds:{binary:cfg.threshold,manualLow:0.4,manualHigh:0.7,cascadeLow:0.35,cascadeHigh:0.8},complete,processed:labResults.length,classified:total,metrics:cfg.mode==='independent'||!total?null:{accuracy,precision,recall,f1,TP,TN,FP,FN},componentStats,meanTimeMs:labResults.length?elapsed/labResults.length:null};
+    experimentManifest={schema:1,createdAt:new Date().toISOString(),dataset:{name:file.name,sha256:digest,rows:data.length},config:cfg,thresholds:{binary:cfg.threshold},stageCounts:labResults.reduce((a,r)=>(a[r.stage]=(a[r.stage]||0)+1,a),{}),componentRuns:Object.fromEntries(Object.entries(componentStats).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)])),p95TimeMs:labResults.length?labResults.map(r=>r.timeMs).sort((a,b)=>a-b)[Math.ceil(labResults.length*0.95)-1]:null,complete,processed:labResults.length,classified:total,metrics:cfg.mode==='independent'||!total?null:{accuracy,precision,recall,f1,TP,TN,FP,FN},componentStats,meanTimeMs:labResults.length?elapsed/labResults.length:null};
     $('batchStatus').textContent=(complete?'Готово':'Остановлено (частичный результат)')+': '+labResults.length+' / '+data.length+(cfg.mode==='independent'?' · отдельные метрики компонентов':' · классифицировано итоговым методом: '+total)+' · режим: '+modeName(cfg.mode)+' · среднее время: '+(labResults.length? (elapsed/labResults.length).toFixed(2):'—')+' мс';
     $('downloadConfig').disabled=false;
     $('downloadCsv').disabled=!labResults.length;
