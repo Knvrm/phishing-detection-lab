@@ -3,12 +3,13 @@ let selectedDataset = null;
 let labResults = [];
 
 const $ = id => document.getElementById(id);
-function selectedConfig(){
+function selectedConfig(batch=false){
+  const prefix=batch?"batch_":"";
   return {
-    urlMl: $('urlMl').checked, textMl: $('textMl').checked,
-    urlHeur: $('urlHeur').checked, textHeur: $('textHeur').checked,
-    trustPolicy: $('trustPolicy').value,
-    mode: document.querySelector('input[name="mode"]:checked')?.value || 'independent'
+    urlMl: $(prefix+'urlMl').checked, textMl: $(prefix+'textMl').checked,
+    urlHeur: $(prefix+'urlHeur').checked, textHeur: $(prefix+'textHeur').checked,
+    trustPolicy: $(prefix+'trustPolicy').value,
+    mode: document.querySelector('input[name="'+prefix+'mode"]:checked')?.value || 'independent'
   };
 }
 function classify(score){ return score >= 0.7 ? 'Фишинг' : score >= 0.4 ? 'Подозрительно' : 'Легитимно'; }
@@ -255,7 +256,7 @@ function parseCsv(text){
 }
 $('runBatch').addEventListener('click',async()=>{
   if(!selectedDataset)return;
-  const cfg=selectedConfig();if(!cfg.urlMl&&!cfg.textMl&&!cfg.urlHeur&&!cfg.textHeur){$('batchStatus').textContent='Выберите хотя бы один компонент анализа.';return;}
+  const cfg=selectedConfig(true);if(!cfg.urlMl&&!cfg.textMl&&!cfg.urlHeur&&!cfg.textHeur){$('batchStatus').textContent='Выберите хотя бы один компонент анализа.';return;}
   $('runBatch').disabled=true;$('downloadCsv').disabled=true;$('batchStatus').textContent='Чтение CSV-файла…';
   try{
     const content=await selectedDataset.text();const data=parseCsv(content);
@@ -307,4 +308,11 @@ $('downloadCsv').addEventListener('click',()=>{
   const rows=labResults.map(r=>[r.id,r.text,r.url,r.label,r.urlWhitelist,r.urlWhitelistDomain,r.urlMl,r.textMl,r.urlHeur,r.textHeur,r.final,r.predicted,r.predicted==='separate'?'see_component_metrics':r.correct,r.rules.join('|'),r.stage,r.timeMs.toFixed(3),r.config].map(esc).join(';'));
   const blob=new Blob(['\uFEFF'+headers.join(';')+'\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download='phishing_lab_results.csv';a.click();URL.revokeObjectURL(u);
+});
+
+$('copyManualConfig').addEventListener('click',()=>{
+ const cfg=selectedConfig();
+ for(const k of ['urlMl','textMl','urlHeur','textHeur']) $('batch_'+k).checked=cfg[k];
+ $('batch_trustPolicy').value=cfg.trustPolicy;
+ document.querySelector('input[name="batch_mode"][value="'+cfg.mode+'"]').checked=true;
 });
