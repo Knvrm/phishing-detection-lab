@@ -58,7 +58,9 @@
         <label class="mode"><input type="radio" name="batch_mode" value="cascade"> Каскадный</label>
       </div></div>
 <div class="actions"><button class="secondary" id="copyManualConfig">Копировать настройки ручной проверки</button></div>
-      <div class="actions"><button id="runBatch" disabled>Запустить тест</button><button class="secondary" id="downloadCsv" disabled>Скачать результаты в CSV</button></div>
+      <div class="field"><label for="experimentPreset">Конфигурация эксперимента</label><select id="experimentPreset"><option value="custom">Ручная настройка</option><option value="urlMl">Только URL ML</option><option value="urlHeur">Только URL-эвристики</option><option value="textMl">Только TEXT ML</option><option value="textHeur">Только TEXT-эвристики</option><option value="combined">Все компоненты</option><option value="cascade">Каскад</option></select></div>
+      <p class="muted" id="datasetSummary"></p><progress id="batchProgress" value="0" max="1" style="width:100%"></progress>
+      <div class="actions"><button id="runBatch" disabled>Запустить тест</button><button class="secondary" id="stopBatch" disabled>Остановить</button><button class="secondary" id="downloadConfig" disabled>Паспорт эксперимента (JSON)</button><button class="secondary" id="downloadCsv" disabled>Скачать результаты в CSV</button></div>
       <div class="status" id="batchStatus">После выбора файла можно запускать тест.</div>
       <p class="foot">Настройки массового тестирования независимы от ручной проверки. В таблице показаны первые 200 записей; CSV содержит все обработанные записи. Обработка выполняется в браузере; CSV не отправляется на сервер.</p>
     </section>
