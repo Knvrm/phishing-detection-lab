@@ -8,7 +8,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 
 INPUT_FILE = BASE_DIR / "ml" / "data" / "url_dataset.csv"
-OUTPUT_FILE = BASE_DIR / "detector"/ "static" / "url_sample_1000.csv"
+OUTPUT_FILE = BASE_DIR / "datasets" / "legacy" / "lab" / "url_sample_1000.csv"
 
 SAMPLE_SIZE = 1000
 
