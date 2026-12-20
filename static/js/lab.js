@@ -1,6 +1,7 @@
 // Лабораторная страница использует существующие функции и модели из phishing_detector.js.
 let selectedDataset = null;
 let labResults = [];
+let batchRunning=false, stopRequested=false, experimentManifest=null;
 
 const $ = id => document.getElementById(id);
 function selectedConfig(batch=false){
@@ -148,6 +149,7 @@ $('datasetFile').addEventListener('change',e=>{
   selectedDataset=e.target.files?.[0]||null;
   $('fileName').textContent=selectedDataset?selectedDataset.name:'Файл не выбран';
   $('runBatch').disabled=!selectedDataset;
+  $('datasetSummary').textContent=selectedDataset?selectedDataset.size+' байт':'';
   $('batchStatus').textContent=selectedDataset?'Файл выбран. Нажмите «Запустить тест».':'После выбора файла можно запускать тест.';
 });
 function parseCsvRows(text, delimiter){
@@ -257,14 +259,24 @@ function parseCsv(text){
 $('runBatch').addEventListener('click',async()=>{
   if(!selectedDataset)return;
   const cfg=selectedConfig(true);if(!cfg.urlMl&&!cfg.textMl&&!cfg.urlHeur&&!cfg.textHeur){$('batchStatus').textContent='Выберите хотя бы один компонент анализа.';return;}
+  if(batchRunning)return;
+  batchRunning=true;stopRequested=false;experimentManifest=null;
+  const file=selectedDataset;
+  $('datasetFile').disabled=true;$('stopBatch').disabled=false;$('downloadConfig').disabled=true;$('batchProgress').value=0;
+  for(const id of ['mAccuracy','mPrecision','mRecall','mF1','mTP','mTN','mFP','mFN']) $(id).textContent='—';
+  $('componentMetrics').textContent='';$('resultsBody').textContent='';labResults=[];
   $('runBatch').disabled=true;$('downloadCsv').disabled=true;$('batchStatus').textContent='Чтение CSV-файла…';
   try{
-    const content=await selectedDataset.text();const data=parseCsv(content);
+    const bytes=await file.arrayBuffer();const content=new TextDecoder().decode(bytes);const data=parseCsv(content);
+    const digest=globalThis.crypto?.subtle?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join(''):null;
+    $('datasetSummary').textContent=data.length+' строк · phishing: '+data.filter(r=>r.label==='phishing').length+' · legitimate: '+data.filter(r=>r.label==='legitimate').length;
+    $('batchProgress').max=data.length;
     if(!data.length)throw new Error('В файле не найдены строки с данными.');
     labResults=[];let TP=0,TN=0,FP=0,FN=0,elapsed=0;
     const componentStats={urlMl:[0,0,0,0],textMl:[0,0,0,0],urlHeur:[0,0,0,0],textHeur:[0,0,0,0]};
     $('resultsBody').innerHTML='';
     for(let i=0;i<data.length;i++){
+      if(stopRequested)break;
       const r=await runComponents(data[i],cfg);elapsed+=r.timeMs;
       const pred = cfg.mode==='independent' ? 'separate' : (r.final==='suspicious'?(Math.max(r.urlMl||0,r.textMl||0,r.urlHeur||0,r.textHeur||0)>=0.5?'phishing':'legitimate'):r.final);
       if(pred==='phishing'&&data[i].label==='phishing')TP++;
@@ -281,6 +293,7 @@ $('runBatch').addEventListener('click',async()=>{
       const cell=(v)=>{const td=document.createElement('td');td.textContent=v??'—';return td;};
       tr.append(cell(data[i].id),cell(data[i].text),cell(data[i].url),cell(labelName(data[i].label)),cell(r.urlWhitelist?'Да: '+r.urlWhitelistDomain:'Нет'),cell(r.urlMl==null?'—':pct(r.urlMl)),cell(r.textMl==null?'—':pct(r.textMl)),cell(r.urlHeur==null?'—':pct(r.urlHeur)),cell(r.textHeur==null?'—':pct(r.textHeur)),cell(labelName(pred)),cell(r.timeMs.toFixed(2)));
       if(i<200) $('resultsBody').appendChild(tr);
+      $('batchProgress').value=i+1;
       $('batchStatus').textContent=`Обработано ${i+1} из ${data.length}…`;
       if(i%5===0)await new Promise(resolve=>setTimeout(resolve,0));
     }
@@ -296,9 +309,13 @@ $('runBatch').addEventListener('click',async()=>{
     compHtml+='</tbody></table></div>';
     $('componentMetrics').innerHTML=compHtml;
     $('batchStatus').textContent=`Готово: ${data.length} примеров · среднее время ${(elapsed/(data.length||1)).toFixed(2)} мс · режим: ${modeName(cfg.mode)}.`;
-    $('downloadCsv').disabled=false;
+    const complete=labResults.length===data.length;
+    experimentManifest={schema:1,createdAt:new Date().toISOString(),dataset:{name:file.name,sha256:digest,rows:data.length},config:cfg,thresholds:{binary:0.5,manualLow:0.4,manualHigh:0.7,cascadeLow:0.35,cascadeHigh:0.8},complete,processed:labResults.length,classified:total,metrics:cfg.mode==='independent'||!total?null:{accuracy,precision,recall,f1,TP,TN,FP,FN},componentStats,meanTimeMs:labResults.length?elapsed/labResults.length:null};
+    $('batchStatus').textContent=(complete?'Готово':'Остановлено (частичный результат)')+': '+labResults.length+' / '+data.length+' · классифицировано итоговым методом: '+total;
+    $('downloadConfig').disabled=false;
+    $('downloadCsv').disabled=!labResults.length;
   }catch(e){$('batchStatus').textContent='Ошибка: '+e.message;console.error(e);}
-  finally{$('runBatch').disabled=!selectedDataset;}
+  finally{batchRunning=false;$('datasetFile').disabled=false;$('stopBatch').disabled=true;$('runBatch').disabled=!selectedDataset;}
 });
 
 $('downloadCsv').addEventListener('click',()=>{
@@ -315,4 +332,19 @@ $('copyManualConfig').addEventListener('click',()=>{
  for(const k of ['urlMl','textMl','urlHeur','textHeur']) $('batch_'+k).checked=cfg[k];
  $('batch_trustPolicy').value=cfg.trustPolicy;
  document.querySelector('input[name="batch_mode"][value="'+cfg.mode+'"]').checked=true;
+});
+
+$('stopBatch').addEventListener('click',()=>{stopRequested=true;$('stopBatch').disabled=true;});
+$('experimentPreset').addEventListener('change',()=>{
+ const p=$('experimentPreset').value;if(p==='custom')return;
+ for(const k of ['urlMl','urlHeur','textMl','textHeur']) $('batch_'+k).checked=p===k||p==='combined'||p==='cascade';
+ $('batch_trustPolicy').value='off';
+ document.querySelector('input[name="batch_mode"][value="'+(p==='cascade'?'cascade':p==='combined'?'combined':'independent')+'"]').checked=true;
+});
+for(const el of document.querySelectorAll('[id^="batch_"],input[name="batch_mode"]'))el.addEventListener('change',()=>{$('experimentPreset').value='custom';});
+$('copyManualConfig').addEventListener('click',()=>{$('experimentPreset').value='custom';});
+$('downloadConfig').addEventListener('click',()=>{
+ if(!experimentManifest)return;
+ const u=URL.createObjectURL(new Blob([JSON.stringify(experimentManifest,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=u;a.download='experiment_manifest.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 });
