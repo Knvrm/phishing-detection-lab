@@ -1,0 +1,4 @@
+# Text training corpus audit
+Owner supplied text_dataset_combined_final.csv privately; raw file not committed.
+SHA-256: 9420a65142d4fcc2cb76d67920ad96b5bbae8313992791b3578557f8f3f0f60a
+Columns LABEL,TEXT. 6514 rows: 5079 label 0, 1435 label 1. No missing or empty values, exact duplicates, casefold/whitespace normalized duplicates or conflicting normalized labels. URL_TOKEN occurs in 706 messages, PHONE_TOKEN in 691, EMAIL_TOKEN in 15. Mean length 89.765 characters. Recreated stratified random split seed 42: 5211 train, 1303 test; zero normalized exact overlap. Near duplicates and original sources not verified. Token presence confirms some preprocessing but not exact preprocessing implementation. Exclude entire corpus from external evaluation. Artifact identity and Python/JS parity remain unverified.
