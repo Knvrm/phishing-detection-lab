@@ -37,7 +37,7 @@
         <label class="mode"><input type="radio" name="mode" value="combined"> Совместный</label>
         <label class="mode"><input type="radio" name="mode" value="cascade"> Каскадный</label>
       </div></div>
-      <div class="actions"><button id="runSingle">Проверить</button><button class="secondary" id="clearSingle">Очистить</button></div>
+      <div class="field"><label for="thresholdMode">Пороги решения</label><select id="thresholdMode"><option value="common">Общий (базовый)</option><option value="individual" selected>Индивидуальные (кандидат)</option></select><div><label>Общий <input id="threshold_common" type="number" min="0" max="1" step="0.01" value="0.50"></label></div><div><label>URL ML <input id="threshold_urlMl" type="number" min="0" max="1" step="0.01" value="0.29"></label></div><div><label>URL-эвристики <input id="threshold_urlHeur" type="number" min="0" max="1" step="0.01" value="0.40"></label></div><div><label>TEXT ML <input id="threshold_textMl" type="number" min="0" max="1" step="0.01" value="0.41"></label></div><div><label>TEXT-эвристики <input id="threshold_textHeur" type="number" min="0" max="1" step="0.01" value="0.27"></label></div></div><div class="actions"><button id="runSingle">Проверить</button><button class="secondary" id="clearSingle">Очистить</button></div>
       <div class="status" id="singleStatus"></div>
       <div id="singleResult" class="empty">Результаты проверки появятся здесь.</div>
     </section>
@@ -59,7 +59,7 @@
         <label class="mode"><input type="radio" name="batch_mode" value="cascade"> Каскадный</label>
       </div></div>
 <div class="actions"><button class="secondary" id="copyManualConfig">Копировать настройки ручной проверки</button></div>
-      <p class="muted" id="batchConfigSummary"></p><div class="field"><label for="batchThreshold">Порог бинарного решения (0–1)</label><input id="batchThreshold" type="number" min="0" max="1" step="0.01" value="0.5"><p class="muted">Для пакетного теста. Настраивайте только на validation. Ручная проверка не изменяется.</p></div>
+      <p class="muted" id="batchConfigSummary"></p><div class="field"><label for="batch_thresholdMode">Пороги решения</label><select id="batch_thresholdMode"><option value="common">Общий (базовый)</option><option value="individual" selected>Индивидуальные (кандидат)</option></select><div><label>Общий <input id="batch_threshold_common" type="number" min="0" max="1" step="0.01" value="0.50"></label></div><div><label>URL ML <input id="batch_threshold_urlMl" type="number" min="0" max="1" step="0.01" value="0.29"></label></div><div><label>URL-эвристики <input id="batch_threshold_urlHeur" type="number" min="0" max="1" step="0.01" value="0.40"></label></div><div><label>TEXT ML <input id="batch_threshold_textMl" type="number" min="0" max="1" step="0.01" value="0.41"></label></div><div><label>TEXT-эвристики <input id="batch_threshold_textHeur" type="number" min="0" max="1" step="0.01" value="0.27"></label></div></div>
       <p class="muted" id="datasetSummary"></p><progress id="batchProgress" value="0" max="1" style="width:100%"></progress>
       <div class="actions"><button id="runBatch" disabled>Запустить тест</button><button class="secondary" id="stopBatch" disabled>Остановить</button><button class="secondary" id="downloadConfig" disabled>Паспорт эксперимента (JSON)</button><button class="secondary" id="downloadCsv" disabled>Скачать результаты в CSV</button></div>
       <div class="status" id="batchStatus">После выбора файла можно запускать тест.</div>
@@ -89,5 +89,5 @@
 <script>window.TRUSTED_DOMAINS_URL = "{% static 'data/trusted_domains.json' %}";</script>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js"></script>
 <script src="{% static 'js/phishing_detector.js' %}"></script>
-<script src="{% static 'js/lab.js' %}?v=cascade-or-v1"></script>
+<script src="{% static 'js/lab.js' %}?v=individual-thresholds-v1"></script>
 </body></html>
