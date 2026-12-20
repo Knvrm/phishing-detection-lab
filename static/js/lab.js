@@ -10,7 +10,8 @@ function selectedConfig(batch=false){
     urlMl: $(prefix+'urlMl').checked, textMl: $(prefix+'textMl').checked,
     urlHeur: $(prefix+'urlHeur').checked, textHeur: $(prefix+'textHeur').checked,
     trustPolicy: $(prefix+'trustPolicy').value,
-    urlHeuristicsVersion: 'v2-initial',
+    urlHeuristicsVersion: 'v2-constrained',
+    textHeuristicsVersion: 'v2',
     threshold: batch?Number($('batchThreshold').value):0.5,
     mode: document.querySelector('input[name="'+prefix+'mode"]:checked')?.value || 'independent'
   };
@@ -20,7 +21,7 @@ function modeName(mode){ return ({independent:'Независимый',combined:
 function stageName(stage){ return ({all:'Все выбранные компоненты', 'url+text':'Анализ ссылки и текста', 'url-only':'Только анализ ссылки'})[stage] || stage; }
 function componentName(key){ return ({urlMl:'ML-анализ URL',textMl:'ML-анализ текста',urlHeur:'Эвристики URL',textHeur:'Эвристики текста'})[key] || key; }
 function labelName(label){ return label==='phishing'?'Фишинг':label==='legitimate'?'Легитимно':label==='suspicious'?'Подозрительно':label==='separate'?'Отдельные оценки':label; }
-function ruleName(rule){ const names={http_scheme:'HTTP',nonroot_path:'непустой путь',query_parameters:'параметры запроса',long_url:'длинный URL',long_path:'длинный путь',host_digits:'цифры в хосте',host_hyphen:'дефис в хосте',long_host:'длинный хост',host_many_dots:'много точек в хосте',punycode:'Punycode',digits_hyphen:'цифры и дефис',digits_many_dots:'цифры и точки',digits_high_entropy:'цифры и высокая энтропия',trusted_domain:'доверенный домен',edu_gov_domain:'образовательный/государственный домен',trusted_brand_abuse:'имитация известного бренда',high_random_domain:'случайно выглядящий домен',ip_address:'IP-адрес вместо домена',abnormal_subdomain:'подозрительная структура поддоменов',url_shortener:'сервис сокращения ссылок',multiple_phishing_tokens:'несколько фишинговых слов в URL',many_phishing_tokens:'много фишинговых слов в URL',urgency:'срочность',credential_request:'запрос учётных данных',financial_context:'финансовый контекст',link_action:'призыв перейти по ссылке',account_threat:'угроза блокировки аккаунта'}; return String(rule).split(', ').map(part=>{const bits=part.split(':'); const prefix=bits[0]==='URL'||bits[0]==='TEXT'?bits.shift():''; const key=bits.shift()||''; const weight=bits.join(':'); return (prefix==='URL'?'Ссылка: ':prefix==='TEXT'?'Текст: ':'')+(names[key]||key)+(weight?' ('+weight+')':'');}).join(', '); }
+function ruleName(rule){ const names={http_scheme:'HTTP',nonroot_path:'непустой путь',query_parameters:'параметры запроса',long_url:'длинный URL',long_path:'длинный путь',host_digits:'цифры в хосте',host_hyphen:'дефис в хосте',long_host:'длинный хост',host_many_dots:'много точек в хосте',punycode:'Punycode',digits_hyphen:'цифры и дефис',digits_many_dots:'цифры и точки',digits_high_entropy:'цифры и высокая энтропия',trusted_domain:'доверенный домен',edu_gov_domain:'образовательный/государственный домен',trusted_brand_abuse:'имитация известного бренда',high_random_domain:'случайно выглядящий домен',ip_address:'IP-адрес вместо домена',abnormal_subdomain:'подозрительная структура поддоменов',url_shortener:'сервис сокращения ссылок',multiple_phishing_tokens:'несколько фишинговых слов в URL',many_phishing_tokens:'много фишинговых слов в URL',urgency:'срочность',credential_request:'запрос учётных данных',financial_context:'финансовый контекст',link_action:'призыв перейти по ссылке',account_threat:'угроза блокировки аккаунта',delivery_problem:'проблема доставки',payment_pressure:'давление с требованием оплаты',identity_action:'подтверждение данных',financial_alert:'подозрительная транзакция',benefit_action:'предложение льготы или награды'}; return String(rule).split(', ').map(part=>{const bits=part.split(':'); const prefix=bits[0]==='URL'||bits[0]==='TEXT'?bits.shift():''; const key=bits.shift()||''; const weight=bits.join(':'); return (prefix==='URL'?'Ссылка: ':prefix==='TEXT'?'Текст: ':'')+(names[key]||key)+(weight?' ('+weight+')':'');}).join(', '); }
 function pct(value){ return Number.isFinite(value) ? (value*100).toFixed(2)+'%' : '—'; }
 function safeText(value){ return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
 
@@ -33,14 +34,14 @@ function evaluateUrlHeuristics(rawUrl, useTrust = true){
   const rules = [];
   const add = (name, weight) => { score += weight; rules.push(name + ':' + (weight > 0 ? '+' : '') + weight); };
   if (useTrust && checkTrustedUrl(rawUrl).trusted) add('trusted_domain', -0.20);
-  if (isEducationOrGovernmentDomain(host)) add('edu_gov_domain', -0.08);
+  if (isEducationOrGovernmentDomain(host)) add('edu_gov_domain', 0.00);
   if (hasTrustedBrandAbuse(host)) add('trusted_brand_abuse', 0.40);
   if (isHighlyRandomDomain(host)) add('high_random_domain', 0.28);
   if (isIpAddress(host)) add('ip_address', 0.25);
   if (abnormalSubdomain(host)) add('abnormal_subdomain', 0.16);
   if (isShorteningService(host)) add('url_shortener', 0.12);
   const hints = phishHints(rawUrl);
-  if (hints >= 2) add('multiple_phishing_tokens', 0.22);
+  if (hints >= 2) add('multiple_phishing_tokens', 0.35);
   if (hints >= 4) add('many_phishing_tokens', 0.18);
   // V2: experimental lexical signals; no network requests.
   const raw = String(rawUrl).trim();
@@ -55,20 +56,20 @@ function evaluateUrlHeuristics(rawUrl, useTrust = true){
     const p = count / host.length;
     entropy -= p * Math.log2(p);
   }
-  if (/^http:\/\//i.test(raw)) add('http_scheme', 0.35);
+  if (/^http:\/\//i.test(raw)) add('http_scheme', 0.40);
   if (pathname && pathname !== '/') add('nonroot_path', 0.05);
   if (parsed.search.length > 1) add('query_parameters', 0.05);
   if (raw.length >= 75) add('long_url', 0.10);
   if (pathname.length >= 30) add('long_path', 0.10);
   if (hasDigits) add('host_digits', 0.08);
-  if (hasHyphen) add('host_hyphen', 0.03);
-  if (host.length >= 25) add('long_host', 0.03);
-  if (manyDots) add('host_many_dots', 0.03);
+  if (hasHyphen) add('host_hyphen', 0.10);
+  if (host.length >= 25) add('long_host', 0.10);
+  if (manyDots) add('host_many_dots', 0.05);
   if (host.split('.').some(label => label.startsWith('xn--'))) add('punycode', 0.15);
   if (hasDigits && hasHyphen) add('digits_hyphen', 0.15);
-  if (hasDigits && manyDots) add('digits_many_dots', 0.20);
+  if (hasDigits && manyDots) add('digits_many_dots', 0.05);
   if (hasDigits && entropy >= 4) add('digits_high_entropy', 0.05);
-  score = Math.max(0, Math.min(1, score));
+  score = Math.max(0, Math.min(1, Math.round(score * 100) / 100));
   return {score, rules};
 }
 
@@ -85,7 +86,12 @@ function evaluateTextHeuristics(text){
   if (money.test(t)){score += 0.16;rules.push('financial_context');}
   if (/\b(click|open|follow) (the )?(link|url)\b/i.test(t)){score += 0.12;rules.push('link_action');}
   if (/\b(account|mailbox|subscription|package|parcel)\b/i.test(t) && /\b(blocked|locked|suspended|deactivated|deleted|on hold)\b/i.test(t)){score += 0.12;rules.push('account_threat');}
-  score = Math.max(0,Math.min(1,score));
+  if (/\b(parcel|package|packages|delivery|deliver|redelivery|warehouse)\b/i.test(t) && /\b(failed|missed|returned|unable|attempted|undeliverable|fee|address)\b/i.test(t)){score += 0.2;rules.push('delivery_problem');}
+  if (/\b(payment|pay|bill|fee|toll|balance)\b/i.test(t) && /\b(overdue|outstanding|penalty|fine|deadline|due|avoid)\b/i.test(t)){score += 0.25;rules.push('payment_pressure');}
+  if (/\b(identity|account|kyc|ekyc|address|details)\b/i.test(t) && /\b(verify|confirm|update|complete|validate)\b/i.test(t)){score += 0.2;rules.push('identity_action');}
+  if (/\b(purchase|transaction|payment|transfer|charge)\b/i.test(t) && /\b(abnormal|unauthorized|unrecognised|unrecognized|suspicious|cancel|high-risk)\b/i.test(t)){score += 0.25;rules.push('financial_alert');}
+  if (/\b(benefit|discount|discounted|subsidy|rebate|refund|reward|eligible)\b/i.test(t) && /\b(apply|claim|register|redeem)\b/i.test(t)){score += 0.15;rules.push('benefit_action');}
+  score = Math.max(0,Math.min(1,Math.round(score * 100) / 100));
   return {score, rules};
 }
 
