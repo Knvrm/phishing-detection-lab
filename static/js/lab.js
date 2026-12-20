@@ -12,13 +12,15 @@ function selectedConfig(batch=false){
     trustPolicy: $(prefix+'trustPolicy').value,
     urlHeuristicsVersion: 'v2-constrained',
     textHeuristicsVersion: 'v2',
-    cascadeVersion: 'or-short-circuit-v1',
+    cascadeVersion: 'or-short-circuit-v2',
     fusion: 'or',
-    threshold: batch?Number($('batchThreshold').value):0.5,
+    thresholdMode: $(prefix+'thresholdMode').value,
+    thresholds: Object.fromEntries(['urlMl','urlHeur','textMl','textHeur'].map(k=>[k,Number($(prefix+($(prefix+'thresholdMode').value==='individual'?'threshold_'+k:'threshold_common')).value)])),
     mode: document.querySelector('input[name="'+prefix+'mode"]:checked')?.value || 'independent'
   };
 }
-function classify(score){ return score >= 0.5 ? 'Фишинг' : 'Легитимно'; }
+function validThresholds(batch){const p=batch?'batch_':'';const ids=$(p+'thresholdMode').value==='individual'?['urlMl','urlHeur','textMl','textHeur'].map(k=>p+'threshold_'+k):[p+'threshold_common'];return ids.every(id=>$(id).value.trim()!==''&&Number.isFinite(Number($(id).value))&&Number($(id).value)>=0&&Number($(id).value)<=1);}
+function classify(score,threshold){ return score >= threshold ? 'Фишинг' : 'Легитимно'; }
 function modeName(mode){ return ({independent:'Независимый',combined:'Совместный',cascade:'Каскадный'})[mode] || mode; }
 function stageName(stage){ if(stage.startsWith('early-'))return 'Ранний выход: '+componentName(stage.slice(6)); if(stage==='cascade-complete')return 'Каскад завершён'; return ({all:'Все выбранные компоненты', 'url+text':'Анализ ссылки и текста', 'url-only':'Только анализ ссылки'})[stage] || stage; }
 function componentName(key){ return ({urlMl:'ML-анализ URL',textMl:'ML-анализ текста',urlHeur:'Эвристики URL',textHeur:'Эвристики текста'})[key] || key; }
@@ -99,9 +101,9 @@ function evaluateTextHeuristics(text){
 
 // Full OR and short-circuit OR share the same threshold and component order.
 function binaryDecision(out,cfg){
-  const scores=['urlHeur','textHeur','urlMl','textMl'].map(k=>out[k]).filter(Number.isFinite);
-  if(out.urlWhitelist&&(cfg.urlMl||cfg.urlHeur))scores.push(0);
-  return !scores.length?'not_run':scores.some(v=>v>=cfg.threshold)?'phishing':'legitimate';
+  const keys=['urlHeur','textHeur','urlMl','textMl'].filter(k=>Number.isFinite(out[k]));
+  if(keys.some(k=>out[k]>=cfg.thresholds[k]))return 'phishing';
+  return keys.length|| (out.urlWhitelist&&(cfg.urlMl||cfg.urlHeur))?'legitimate':'not_run';
 }
 async function runComponents(item,cfg){
   await ensureTrustedDomainsLoaded();
@@ -125,7 +127,7 @@ async function runComponents(item,cfg){
     const value=await run();
     if(!Number.isFinite(value))throw new Error('Invalid score: '+key);
     out[key]=value;
-    if(cfg.mode==='cascade'&&value>=cfg.threshold&&i<steps.length-1){out.stage='early-'+key;break;}
+    if(cfg.mode==='cascade'&&value>=cfg.thresholds[key]&&i<steps.length-1){out.stage='early-'+key;break;}
   }
   if(cfg.mode==='cascade'&&out.stage==='all')out.stage='cascade-complete';
   out.final=cfg.mode==='independent'?'independent':binaryDecision(out,cfg);
@@ -135,15 +137,16 @@ async function runComponents(item,cfg){
 
 function renderSingle(item, result, cfg){
   const rows = [
-    ['ML-анализ URL',result.urlMl],['ML-анализ текста',result.textMl],['Эвристики URL',result.urlHeur],['Эвристики текста',result.textHeur]
+    ['ML-анализ URL',result.urlMl,'urlMl'],['ML-анализ текста',result.textMl,'textMl'],['Эвристики URL',result.urlHeur,'urlHeur'],['Эвристики текста',result.textHeur,'textHeur']
   ].filter(x=>x[1]!==null);
-  const scoreRows = rows.map(([name,score])=>`<div style="display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #edf0f5"><span>${name}</span><b>${(score*100).toFixed(2)}% · ${classify(score)}</b></div>`).join('');
+  const scoreRows = rows.map(([name,score,key])=>`<div style="display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #edf0f5"><span>${name}</span><b>${(score*100).toFixed(2)}% · ${classify(score,cfg.thresholds[key])}</b></div>`).join('');
   $('singleResult').className='';
   $('singleResult').innerHTML = `<div style="font-weight:700;font-size:18px;margin-bottom:10px">Итог: <span class="pill ${result.final}">${result.final==='phishing'?'Фишинг':result.final==='legitimate'?'Легитимно':result.final==='suspicious'?'Подозрительно':result.final==='independent'?'Компоненты оценены отдельно':'Не проверено'}</span></div>${result.urlWhitelist?'<div style="display:flex;justify-content:space-between;gap:20px;padding:7px 0;border-bottom:1px solid #edf0f5"><span>Белый список URL</span><b>Доверенный домен · URL-анализ пропущен</b></div>':''}${scoreRows || '<p class="muted">Нет выбранных компонентов или отсутствуют данные для проверки.</p>'}<p class="muted">Режим: ${modeName(cfg.mode)} · Этапы: ${stageName(result.stage)} · Время: ${result.timeMs.toFixed(2)} мс</p>${result.urlWhitelist?'<p class="muted">Домен '+safeText(result.urlWhitelistDomain)+' найден в белом списке. URL-модель не запускалась.</p>':''}${result.rules.length?'<p class="muted">Сработавшие правила: '+safeText(ruleName(result.rules.join(', ')))+'</p>':''}`;
 }
 $('runSingle').addEventListener('click',async()=>{
   const cfg=selectedConfig(), item={text:$('messageInputLab').value,url:$('urlInputLab').value};
   if(!cfg.urlMl&&!cfg.textMl&&!cfg.urlHeur&&!cfg.textHeur){$('singleStatus').textContent='Выберите хотя бы один компонент анализа.';return;}
+  if(!validThresholds(false)){$('singleStatus').textContent='Пороги должны быть числами от 0 до 1.';return;}
   if(!item.text&&!item.url){$('singleStatus').textContent='Введите текст сообщения или ссылку.';return;}
   $('runSingle').disabled=true;$('singleStatus').textContent='Выполняется анализ…';
   try{const r=await runComponents(item,cfg);renderSingle(item,r,cfg);$('singleStatus').textContent='Анализ завершён.';}
@@ -267,11 +270,11 @@ $('runBatch').addEventListener('click',async()=>{
   if(!selectedDataset)return;
   const cfg=selectedConfig(true);if(!cfg.urlMl&&!cfg.textMl&&!cfg.urlHeur&&!cfg.textHeur){$('batchStatus').textContent='Выберите хотя бы один компонент анализа.';return;}
   if(batchRunning)return;
-  if($('batchThreshold').value.trim()===''||!Number.isFinite(cfg.threshold)||cfg.threshold<0||cfg.threshold>1){$('batchStatus').textContent='Порог должен быть числом от 0 до 1.';return;}
-  const controls=[...document.querySelectorAll('[id^="batch_"],input[name="batch_mode"],#batchThreshold,#copyManualConfig')];controls.forEach(e=>e.disabled=true);
+  if(!validThresholds(true)){$('batchStatus').textContent='Порог должен быть числом от 0 до 1.';return;}
+  const controls=[...document.querySelectorAll('[id^="batch_"],input[name="batch_mode"],#copyManualConfig')];controls.forEach(e=>e.disabled=true);
   $('overallMetrics').hidden=cfg.mode==='independent';
   $('overallMetrics').style.display=cfg.mode==='independent'?'none':'';
-  $('runSummary').textContent='Запуск: '+selectedDataset.name+' · '+modeName(cfg.mode)+' · порог '+cfg.threshold+' · доверие: '+cfg.trustPolicy+' · '+['urlMl','textMl','urlHeur','textHeur'].filter(k=>cfg[k]).map(componentName).join(', ');
+  $('runSummary').textContent='Запуск: '+selectedDataset.name+' · '+modeName(cfg.mode)+' · пороги '+JSON.stringify(cfg.thresholds)+' · доверие: '+cfg.trustPolicy+' · '+['urlMl','textMl','urlHeur','textHeur'].filter(k=>cfg[k]).map(componentName).join(', ');
   batchRunning=true;stopRequested=false;experimentManifest=null;
   const file=selectedDataset;
   $('datasetFile').disabled=true;$('stopBatch').disabled=false;$('downloadConfig').disabled=true;$('batchProgress').value=0;
@@ -299,7 +302,7 @@ $('runBatch').addEventListener('click',async()=>{
       else if(pred==='legitimate'&&data[i].label==='phishing')FN++;
       for(const key of Object.keys(componentStats)){
         const score=r[key]; if(score===null) continue;
-        const p=score>=cfg.threshold?'phishing':'legitimate', st=componentStats[key];
+        const p=score>=cfg.thresholds[key]?'phishing':'legitimate', st=componentStats[key];
         if(p==='phishing'&&data[i].label==='phishing')st[0]++; else if(p==='legitimate'&&data[i].label==='legitimate')st[1]++; else if(p==='phishing')st[2]++; else st[3]++;
       }
       const item={...data[i],...r,config:JSON.stringify(cfg),predicted:pred,correct:pred===data[i].label};labResults.push(item);
@@ -324,7 +327,7 @@ $('runBatch').addEventListener('click',async()=>{
     $('componentMetrics').innerHTML=compHtml;
     $('batchStatus').textContent=`Готово: ${data.length} примеров · среднее время ${(elapsed/(data.length||1)).toFixed(2)} мс · режим: ${modeName(cfg.mode)}.`;
     const complete=labResults.length===data.length;
-    experimentManifest={schema:1,createdAt:new Date().toISOString(),dataset:{name:file.name,sha256:digest,rows:data.length},config:cfg,thresholds:{binary:cfg.threshold},stageCounts:labResults.reduce((a,r)=>(a[r.stage]=(a[r.stage]||0)+1,a),{}),componentRuns:Object.fromEntries(Object.entries(componentStats).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)])),p95TimeMs:labResults.length?labResults.map(r=>r.timeMs).sort((a,b)=>a-b)[Math.ceil(labResults.length*0.95)-1]:null,complete,processed:labResults.length,classified:total,metrics:cfg.mode==='independent'||!total?null:{accuracy,precision,recall,f1,TP,TN,FP,FN},componentStats,meanTimeMs:labResults.length?elapsed/labResults.length:null};
+    experimentManifest={schema:2,createdAt:new Date().toISOString(),dataset:{name:file.name,sha256:digest,rows:data.length},config:cfg,thresholds:cfg.thresholds,stageCounts:labResults.reduce((a,r)=>(a[r.stage]=(a[r.stage]||0)+1,a),{}),componentRuns:Object.fromEntries(Object.entries(componentStats).map(([k,v])=>[k,v.reduce((a,b)=>a+b,0)])),p95TimeMs:labResults.length?labResults.map(r=>r.timeMs).sort((a,b)=>a-b)[Math.ceil(labResults.length*0.95)-1]:null,complete,processed:labResults.length,classified:total,metrics:cfg.mode==='independent'||!total?null:{accuracy,precision,recall,f1,TP,TN,FP,FN},componentStats,meanTimeMs:labResults.length?elapsed/labResults.length:null};
     $('batchStatus').textContent=(complete?'Готово':'Остановлено (частичный результат)')+': '+labResults.length+' / '+data.length+(cfg.mode==='independent'?' · отдельные метрики компонентов':' · классифицировано итоговым методом: '+total)+' · режим: '+modeName(cfg.mode)+' · среднее время: '+(labResults.length? (elapsed/labResults.length).toFixed(2):'—')+' мс';
     $('downloadConfig').disabled=false;
     $('downloadCsv').disabled=!labResults.length;
@@ -345,6 +348,7 @@ $('copyManualConfig').addEventListener('click',()=>{
  const cfg=selectedConfig();
  for(const k of ['urlMl','textMl','urlHeur','textHeur']) $('batch_'+k).checked=cfg[k];
  $('batch_trustPolicy').value=cfg.trustPolicy;
+ for(const k of ['thresholdMode','threshold_common',...['urlMl','urlHeur','textMl','textHeur'].map(k=>'threshold_'+k)]) $('batch_'+k).value=$(k).value;
  document.querySelector('input[name="batch_mode"][value="'+cfg.mode+'"]').checked=true;
 });
 
