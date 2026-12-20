@@ -20,6 +20,7 @@ def main():
         for i,r in enumerate(csv.DictReader(f),1):
             label=r["label"].strip().lower()
             counts["source_"+label]+=1
+            if label=="smishing": label="phishing"
             if label not in ("legitimate","phishing"): continue
             text=r["SMS"].strip()
             if not text or not re.search(r"[a-zA-Z]",text): 
